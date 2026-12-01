@@ -4,27 +4,29 @@
 
 import "dotenv/config";
 import { createApp } from "./app.js";
+import { logger } from "./lib/logger.js";
 import { disconnectPrisma } from "./lib/prisma.js";
 
 const port = Number(process.env.PORT || 4000);
 const app = createApp();
 
 const server = app.listen(port, () => {
-  console.log(
-    `[mindive-backend] Server berjalan di http://localhost:${port}/api`
-  );
-  console.log(
-    `[mindive-backend] Swagger UI:       http://localhost:${port}/api/docs`
-  );
+  logger.info("Mindive backend started", {
+    port,
+    nodeEnv: process.env.NODE_ENV || "development",
+    swaggerUi: `http://localhost:${port}/api/docs`,
+  });
 });
 
-async function shutdown(signal) {
-  console.log(`[mindive-backend] Menerima ${signal}, menutup server...`);
+function shutdown(signal) {
+  logger.info("Shutdown started", { signal });
   server.close(async () => {
     await disconnectPrisma();
+    logger.info("Shutdown complete");
     process.exit(0);
   });
+  setTimeout(() => process.exit(1), 10000).unref();
 }
 
-process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

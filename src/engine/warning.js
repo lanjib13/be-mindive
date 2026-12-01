@@ -1,6 +1,7 @@
 // ============================================================================
-// Mindive — Early Warning Engine (R-06..R-08)
-// Owner: B · Rujukan: PRD-Mindive.md §9.5 & FR-7 (AC-7.1..AC-7.5)
+// Mindora — Early Warning Engine (R-06..R-08)
+// Owner: B · Target: D4 (4 Des 2026)
+// Rujukan: PRD-Mindora.md §9.5 & FR-7
 // ============================================================================
 
 import { mean, roundTo } from "../lib/stats.js";

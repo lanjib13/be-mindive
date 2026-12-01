@@ -16,6 +16,7 @@
 
 import { prisma } from "../lib/prisma.js";
 import { toDateString, toNumber, toRequiredNumber } from "../lib/serialize.js";
+import { explain as defaultExplain } from "../services/gemini.service.js";
 import { computeBaselines, getEngineConfig } from "./baseline.js";
 import { detectInsights } from "./insight.js";
 import { buildEnginePayload } from "./payload.js";
@@ -83,7 +84,7 @@ export async function runAnalysis(opts) {
     throw new Error("runAnalysis requires userId from authenticated JWT");
   }
 
-  const { userId, force = false, explainer = null } = opts;
+  const { userId, force = false, explainer = defaultExplain } = opts;
   const now = opts.now ? new Date(opts.now) : new Date();
   const cfg = getEngineConfig();
 
@@ -273,10 +274,19 @@ export async function runAnalysis(opts) {
     if (typeof explainer === "function") {
       try {
         const res = await explainer({ payload, locale: "id-ID" });
-        if (res && typeof res.text === "string" && res.text.trim().length > 0) {
+        if (
+          res &&
+          res.status === "success" &&
+          typeof res.text === "string" &&
+          res.text.trim().length > 0
+        ) {
           aiExplanation = res.text;
-          aiStatus = res.status === "success" ? "success" : "fallback";
+          aiStatus = "success";
           aiModel = res.model ?? null;
+        } else {
+          // Saat AI fallback, pertahankan cand.fallbackExplanation yang memuat periode & n (AC-5.1 & AC-5.5)
+          aiStatus = "fallback";
+          aiModel = res?.model ?? null;
         }
       } catch {
         // Kontrak §4.3: kegagalan AI tidak pernah menggagalkan analisis (AC-5.5)
