@@ -1,5 +1,5 @@
 // ============================================================================
-// Mindora — Early Warning Service
+// Mindive — Early Warning Service
 // Owner: B · Target: D4 (4 Des 2026)
 // Rujukan: PRD FR-7 · openapi.yml (/warnings, /warnings/:id)
 // ============================================================================

@@ -1,6 +1,6 @@
 # Engine Test Fixtures (Owner: B)
 
-Folder ini menyimpan dataset deterministik untuk unit test Wellbeing Engine (`tests/engine.test.ts`, `tests/personalization.test.ts`) sesuai `PRD-Mindora.md` §14.1:
+Folder ini menyimpan dataset deterministik untuk unit test Wellbeing Engine (`tests/engine.test.ts`, `tests/personalization.test.ts`) sesuai `PRD-Mindive.md` §14.1:
 
 - `insufficient-data.json` — `< 7` check-in (verifikasi AC-5.2, AC-6.1, AC-7.2)
 - `provisional-baseline.json` — `7..13` check-in (verifikasi AC-6.4)

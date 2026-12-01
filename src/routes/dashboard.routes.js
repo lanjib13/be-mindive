@@ -1,5 +1,5 @@
 // ============================================================================
-// Mindora — Wellbeing Dashboard Routes
+// Mindive — Wellbeing Dashboard Routes
 // Owner: B · Target: D5 (5 Des 2026)
 // Mount oleh A di routes/index.ts: /api/dashboard
 // Endpoints: GET /summary?range=7|14|30

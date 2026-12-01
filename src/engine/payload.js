@@ -1,7 +1,7 @@
 // ============================================================================
-// Mindora — EnginePayload Builder (PII-Free AI Contract)
+// Mindive — EnginePayload Builder (PII-Free AI Contract)
 // Owner: B · Target: D5 (5 Des 2026)
-// Rujukan: BACKEND-SPLIT.md §4.4, PRD-Mindora.md §10.1 (AC-5.4)
+// Rujukan: BACKEND-SPLIT.md §4.4, PRD-Mindive.md §10.1 (AC-5.4)
 //
 // ATURAN KERAS:
 // EnginePayload TIDAK PERNAH memuat `note`, `display_name`, `email`, atau

@@ -1,5 +1,5 @@
 // ============================================================================
-// Mindora — Analysis & Insight Routes
+// Mindive — Analysis & Insight Routes
 // Owner: B · Target: D4 (4 Des 2026)
 // Mount oleh A di routes/index.ts:
 //   - /api/analysis -> analysisRouter (POST /run)

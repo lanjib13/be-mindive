@@ -1,4 +1,4 @@
-# Prisma di Mindora
+# Prisma di Mindive
 
 **Prisma di proyek ini adalah query client, bukan alat migrasi.**
 
@@ -124,7 +124,7 @@ kebenaran. Untuk kompetisi ini, SQL-first sudah cukup dan lebih aman.
 | `prisma/schema.prisma` | Pemetaan model untuk Prisma Client (tanpa migrasi) |
 | `prisma.config.ts` | Lokasi koneksi database (Prisma 7 memindahkannya ke sini) |
 | `openapi.yml` | Kontrak HTTP; nilai enum harus sama dengan `schema.sql` |
-| `PRD-Mindora.md` | Aturan bisnis dan acceptance criteria |
+| `PRD-Mindive.md` | Aturan bisnis dan acceptance criteria |
 
 Bila salah satu berbeda, **`schema.sql` yang menang**, lalu dokumen lain
 menyesuaikan.

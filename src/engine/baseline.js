@@ -1,7 +1,7 @@
 // ============================================================================
-// Mindora — Personal Baseline Engine (R-01..R-03)
+// Mindive — Personal Baseline Engine (R-01..R-03)
 // Owner: B · Target: D3 (3 Des 2026)
-// Rujukan: PRD-Mindora.md §9.2, §9.3
+// Rujukan: PRD-Mindive.md §9.2, §9.3
 // ============================================================================
 
 /**

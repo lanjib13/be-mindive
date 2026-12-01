@@ -1,5 +1,5 @@
 // ============================================================================
-// Mindora — Activity & Lifestyle Log Routes
+// Mindive — Activity & Lifestyle Log Routes
 // Owner: B · Target: D2 (2 Des 2026)
 // Mount oleh A di routes/index.ts:
 //   - /api/activities -> activitiesRouter (GET /, POST /, DELETE /:id)

@@ -1,5 +1,5 @@
 // ============================================================================
-// Mindora — Recommendation Service
+// Mindive — Recommendation Service
 // Owner: B · Target: D6 (6 Des 2026)
 // Rujukan: PRD FR-8, §9.6, Lampiran C · openapi.yml (/recovery/recommendations)
 // ============================================================================

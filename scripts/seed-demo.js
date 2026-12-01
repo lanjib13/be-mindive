@@ -1,7 +1,7 @@
 // ============================================================================
-// Mindora — Demo Data Seeder (26 Check-ins + 1 Active Alert Pattern)
+// Mindive — Demo Data Seeder (26 Check-ins + 1 Active Alert Pattern)
 // Owner: B · Target: D8 (8 Des 2026)
-// Rujukan: PRD-Mindora.md §14.3, BACKEND-SPLIT.md §3
+// Rujukan: PRD-Mindive.md §14.3, BACKEND-SPLIT.md §3
 //
 // Jalankan dengan: npm run seed:demo
 // ============================================================================

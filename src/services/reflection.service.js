@@ -1,5 +1,5 @@
 // ============================================================================
-// Mindora — Weekly Reflection Service
+// Mindive — Weekly Reflection Service
 // Owner: B · Target: D7 (7 Des 2026)
 // Rujukan: PRD FR-10 · openapi.yml (/reflections/weekly, /reflections/weekly/generate)
 // ============================================================================

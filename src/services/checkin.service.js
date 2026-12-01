@@ -1,5 +1,5 @@
 // ============================================================================
-// Mindora — Check-in, Activity & Lifestyle Service
+// Mindive — Check-in, Activity & Lifestyle Service
 // Owner: B · Target: D2 (2 Des 2026)
 // Rujukan: PRD FR-2, FR-3 · openapi.yml (/checkins, /activities, /lifestyle)
 // ============================================================================
