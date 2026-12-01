@@ -7,25 +7,50 @@ import { createApp } from "./app.js";
 import { logger } from "./lib/logger.js";
 import { disconnectPrisma } from "./lib/prisma.js";
 
-const port = Number(process.env.PORT || 4000);
-const app = createApp();
+const { PORT, NODE_ENV = "development" } = process.env;
+const SHUTDOWN_TIMEOUT_MS = 10_000;
 
-const server = app.listen(port, () => {
-  logger.info("Mindive backend started", {
-    port,
-    nodeEnv: process.env.NODE_ENV || "development",
-    swaggerUi: `http://localhost:${port}/api/docs`,
-  });
+if (!PORT) {
+  logger.error("Variabel PORT belum diatur di .env");
+  process.exit(1);
+}
+
+const app = createApp();
+let isShuttingDown = false;
+
+const server = app.listen(Number(PORT), () => {
+  const baseUrl = `http://localhost:${PORT}`;
+  console.log("");
+  console.log("  Mindive Backend — Ready");
+  console.log(`  Environment : ${NODE_ENV}`);
+  console.log(`  API Base    : ${baseUrl}/api`);
+  console.log(`  Health      : ${baseUrl}/api/health`);
+  console.log(`  Swagger UI  : ${baseUrl}/api/docs`);
+  console.log("");
 });
 
 function shutdown(signal) {
-  logger.info("Shutdown started", { signal });
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+
+  console.log(`\n[Mindive] Menutup server (${signal})...`);
+
+  const forceTimer = setTimeout(() => {
+    logger.error("Forced shutdown after timeout");
+    process.exit(1);
+  }, SHUTDOWN_TIMEOUT_MS);
+  forceTimer.unref();
+
   server.close(async () => {
-    await disconnectPrisma();
-    logger.info("Shutdown complete");
-    process.exit(0);
+    try {
+      await disconnectPrisma();
+      console.log("[Mindive] Server berhenti dengan aman.");
+      process.exit(0);
+    } catch (err) {
+      logger.error("Error during shutdown", { message: err.message });
+      process.exit(1);
+    }
   });
-  setTimeout(() => process.exit(1), 10000).unref();
 }
 
 process.on("SIGTERM", () => shutdown("SIGTERM"));

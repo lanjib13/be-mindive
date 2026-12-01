@@ -77,5 +77,22 @@ export function loadOpenApiSpec(port = Number(process.env.PORT || 4000)) {
     ...(spec.paths ?? {}),
   };
 
+  // Perbarui contoh email di /auth/register & /auth/login agar langsung valid di Supabase Auth
+  const registerEx =
+    spec.paths?.["/auth/register"]?.post?.requestBody?.content?.[
+      "application/json"
+    ]?.example;
+  if (registerEx && typeof registerEx === "object") {
+    registerEx.email = "rani.demo@gmail.com";
+  }
+  const loginEx =
+    spec.paths?.["/auth/login"]?.post?.requestBody?.content?.[
+      "application/json"
+    ]?.example;
+  if (loginEx && typeof loginEx === "object") {
+    loginEx.email = "admin@gmail.com";
+    loginEx.password = "admin1234";
+  }
+
   return spec;
 }

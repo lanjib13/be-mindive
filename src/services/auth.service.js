@@ -2,6 +2,7 @@ import { z } from "zod";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
 import { getPrisma } from "../lib/prisma.js";
 import { AppError, errors } from "../lib/errors.js";
+import { logger } from "../lib/logger.js";
 import { validate } from "../lib/validate.js";
 
 const registerSchema = z.object({
@@ -64,61 +65,121 @@ export const authService = {
       throw errors.validation({ password: "Password tidak boleh sama dengan email." });
     }
     const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase.auth.signUp({
-      email: input.email,
-      password: input.password,
-      options: {
-        data: { display_name: input.display_name, activity_profile: input.activity_profile },
-      },
-    });
-    if (error) {
-      if (error.status === 422 || /already|registered/i.test(error.message)) {
+    const requireEmailConfirm = process.env.EMAIL_CONFIRM_REQUIRED === "true";
+
+    let authUser = null;
+    let authSession = null;
+
+    if (requireEmailConfirm) {
+      const { data, error } = await supabase.auth.signUp({
+        email: input.email,
+        password: input.password,
+        options: {
+          data: { display_name: input.display_name, activity_profile: input.activity_profile },
+        },
+      });
+      if (error) {
+        if (error.status === 422 || /already|registered/i.test(error.message)) {
+          throw new AppError(409, "EMAIL_ALREADY_REGISTERED", "Email ini sudah terdaftar. Coba masuk atau gunakan email lain.", {});
+        }
+        if (error.status === 429 || /rate.?limit/i.test(error.code || error.message)) {
+          throw new AppError(429, "RATE_LIMITED", "Terlalu banyak percobaan registrasi. Silakan tunggu beberapa saat lalu coba lagi.", {});
+        }
+        if (error.status === 400 || error.code === "email_address_invalid") {
+          throw errors.validation({
+            email: "Alamat email tidak valid atau domain tidak didukung (gunakan email selain example.com).",
+          });
+        }
+        logger.error("Supabase auth.signUp failed", {
+          status: error.status,
+          code: error.code,
+          message: error.message,
+        });
+        throw errors.unavailable();
+      }
+      if (!data?.user || (Array.isArray(data.user.identities) && data.user.identities.length === 0)) {
         throw new AppError(409, "EMAIL_ALREADY_REGISTERED", "Email ini sudah terdaftar. Coba masuk atau gunakan email lain.", {});
       }
-      throw errors.unavailable();
+      authUser = data.user;
+      authSession = data.session;
+    } else {
+      // Mode dev/demo (konfirmasi email dimatikan sesuai openapi.yml):
+      // Pakai Admin API agar tidak terkena batas 2 email/jam SMTP gratis Supabase.
+      const { data, error } = await supabase.auth.admin.createUser({
+        email: input.email,
+        password: input.password,
+        email_confirm: true,
+        user_metadata: {
+          display_name: input.display_name,
+          activity_profile: input.activity_profile,
+        },
+      });
+      if (error) {
+        if (error.status === 422 || /already|registered|exists/i.test(error.message)) {
+          throw new AppError(409, "EMAIL_ALREADY_REGISTERED", "Email ini sudah terdaftar. Coba masuk atau gunakan email lain.", {});
+        }
+        if (error.status === 400 || error.code === "email_address_invalid") {
+          throw errors.validation({
+            email: "Alamat email tidak valid atau domain tidak didukung.",
+          });
+        }
+        logger.error("Supabase admin.createUser failed", {
+          status: error.status,
+          code: error.code,
+          message: error.message,
+        });
+        throw errors.unavailable();
+      }
+      authUser = data.user;
+
+      const signInRes = await supabase.auth.signInWithPassword({
+        email: input.email,
+        password: input.password,
+      });
+      authSession = signInRes.data?.session || null;
     }
 
     const prisma = getPrisma();
     await prisma.$transaction(async (tx) => {
       await tx.profile.upsert({
-        where: { id: data.user.id },
+        where: { id: authUser.id },
         update: { displayName: input.display_name, activityProfile: input.activity_profile },
         create: {
-          id: data.user.id,
+          id: authUser.id,
           displayName: input.display_name,
           activityProfile: input.activity_profile,
         },
       });
       await tx.userRole.upsert({
-        where: { userId: data.user.id },
+        where: { userId: authUser.id },
         update: { role: "user" },
-        create: { userId: data.user.id, role: "user" },
+        create: { userId: authUser.id, role: "user" },
       });
       await tx.consentLog.create({
         data: {
-          userId: data.user.id,
+          userId: authUser.id,
           consentType: "privacy",
           granted: true,
           version: input.consent_version,
         },
       });
       await tx.profile.update({
-        where: { id: data.user.id },
+        where: { id: authUser.id },
         data: { privacyConsentAt: new Date() },
       });
     });
     await prisma.auditLog.create({
-      data: { actorId: data.user.id, action: "auth.register", targetTable: "profiles", targetId: data.user.id },
+      data: { actorId: authUser.id, action: "auth.register", targetTable: "profiles", targetId: authUser.id },
     });
-    const context = await getAuthContext(data.user);
-    const emailVerified = Boolean(data.user.email_confirmed_at);
+    const context = await getAuthContext(authUser);
+    const emailVerified = Boolean(authUser.email_confirmed_at);
     return {
-      user: serializeMe(context.profile, context.role, data.user.email || input.email),
+      user: serializeMe(context.profile, context.role, authUser.email || input.email),
       email_verification_required: !emailVerified,
-      access_token: data.session?.access_token || null,
-      refresh_token: data.session?.refresh_token || null,
-      token_type: data.session ? "Bearer" : null,
-      expires_in: data.session?.expires_in || null,
+      access_token: authSession?.access_token || null,
+      refresh_token: authSession?.refresh_token || null,
+      token_type: authSession ? "Bearer" : null,
+      expires_in: authSession?.expires_in || null,
       redirect_to: redirectFor(context.profile, context.role, emailVerified),
     };
   },
