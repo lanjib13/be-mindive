@@ -1,0 +1,406 @@
+// ============================================================================
+//  MINDORA — Prisma Schema
+//  Versi PRD : 1.1
+//  Tanggal   : 1 Desember 2026
+//  Pasangan  : schema.sql (sumber kebenaran DDL), openapi.yml (kontrak API)
+// ============================================================================
+//
+//  ⚠️  BACA SEBELUM MENJALANKAN APA PUN
+//  ---------------------------------------------------------------------------
+//  1. PRISMA DI SINI ADALAH QUERY CLIENT, BUKAN ALAT MIGRASI.
+//     Skema database dikelola oleh `schema.sql`. File ini hanya memberi tipe
+//     dan API query yang aman.
+//
+//     JANGAN jalankan:
+//        prisma migrate dev
+//        prisma migrate deploy
+//        prisma db push
+//
+//     Alasannya: `schema.sql` memuat objek yang tidak dapat dinyatakan Prisma —
+//     RLS policy (15 tabel), trigger (`handle_new_user`, `set_updated_at`,
+//     `reject_future_checkin`), fungsi agregat admin (`security definer`), dan
+//     FK `profiles.id -> auth.users(id)`. Perintah migrasi Prisma akan
+//     menganggap objek itu "tidak ada di schema" lalu menghapusnya.
+//
+//     Yang AMAN dijalankan:
+//        prisma generate        -> menghasilkan Prisma Client
+//        prisma format          -> merapikan file ini
+//        prisma validate        -> memeriksa sintaks
+//
+//  2. KOLOM ENUM DISIMPAN SEBAGAI `text` + CHECK constraint (bukan PG enum).
+//     Karena itu tipe di sini adalah `String`, bukan `enum`. Nilai yang sah
+//     didefinisikan di `src/types/enums.ts` (lihat BACKEND-SPLIT.md §4.5).
+//     Ini menjaga agar `schema.sql` tetap satu-satunya definisi nilai.
+//
+//  3. RLS TIDAK BERLAKU untuk koneksi Prisma.
+//     Koneksi Prisma memakai role `postgres` (BYPASSRLS). RLS hanya melindungi
+//     akses langsung dari browser memakai anon key. Artinya:
+//        SETIAP query di service layer WAJIB memfilter dengan user_id
+//        yang berasal dari JWT, bukan dari body request.
+//
+//  4. SEMUA kolom `numeric` dipetakan ke `Decimal`.
+//     Prisma mengembalikan `Decimal` (objek), bukan `number`. Sebelum dikirim
+//     sebagai JSON, konversi eksplisit: `value.toNumber()` atau
+//     `Number(value)`. Jangan andalkan `JSON.stringify` — hasilnya string.
+//
+//  5. `updated_at` dijaga dua lapis: `@updatedAt` (oleh Prisma) dan trigger
+//     `set_updated_at` (oleh database). Trigger menang, dan nilainya selalu
+//     `now()`. Keduanya kompatibel — jangan menghapus salah satu.
+//
+//  6. SEJAK PRISMA 7, `url` dan `directUrl` TIDAK LAGI ditulis di blok
+//     `datasource`. Keduanya pindah ke `prisma.config.ts`. Jangan menambahkan
+//     `url = env(...)` di sini — `prisma validate` akan menolaknya.
+//
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  // Koneksi diatur di prisma.config.ts (Prisma 7+).
+  // DATABASE_URL : koneksi pooled Supabase (port 6543) untuk runtime.
+  provider = "postgresql"
+}
+
+// ============================================================================
+//  IDENTITAS & PROFIL
+// ============================================================================
+
+/// Baris dibuat otomatis oleh trigger `handle_new_user` saat sign-up.
+/// `id` adalah FK ke `auth.users(id)` — relasi itu dikelola Supabase, bukan
+/// Prisma, sehingga sengaja tidak dideklarasikan di sini.
+model Profile {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  displayName         String    @map("display_name")
+  birthYear           Int?      @map("birth_year") @db.SmallInt
+  activityProfile     String    @default("general") @map("activity_profile")
+  activeHours         String?   @map("active_hours")
+  timezone            String    @default("Asia/Jakarta")
+  onboardingCompleted Boolean   @default(false) @map("onboarding_completed")
+  privacyConsentAt    DateTime? @map("privacy_consent_at") @db.Timestamptz(6)
+  aiDataConsent       Boolean   @default(false) @map("ai_data_consent")
+  aiDataConsentAt     DateTime? @map("ai_data_consent_at") @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  userRole       UserRole? @relation("UserRoleOwner")
+  grantedRoles   UserRole[] @relation("UserRoleGrantedBy")
+
+  checkins          DailyCheckin[]
+  activities        ActivityLog[]
+  lifestyleLogs     LifestyleLog[]
+  baselines         PersonalBaseline[]
+  insights          WellbeingInsight[]
+  warnings          EarlyWarning[]
+  recoveryPlans     RecoveryPlan[]
+  recoveryFeedback  RecoveryFeedback[]
+  aiConversations   AiConversation[]
+  weeklyReflections WeeklyReflection[]
+  consentLogs       ConsentLog[]
+  auditLogs         AuditLog[]
+  verifiedContents  EducationalContent[]
+
+  @@index([onboardingCompleted], map: "idx_profiles_onboarding")
+  @@map("profiles")
+}
+
+/// Satu baris per pengguna. Dibaca backend untuk menentukan role,
+/// TIDAK PERNAH dipercaya dari klaim klien.
+model UserRole {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  role      String   @default("user")
+  grantedBy String?  @map("granted_by") @db.Uuid
+  grantedAt DateTime @default(now()) @map("granted_at") @db.Timestamptz(6)
+
+  user           Profile  @relation("UserRoleOwner", fields: [userId], references: [id], onDelete: Cascade)
+  grantedByUser  Profile? @relation("UserRoleGrantedBy", fields: [grantedBy], references: [id], onDelete: SetNull)
+
+  @@map("user_roles")
+}
+
+// ============================================================================
+//  CHECK-IN HARIAN, AKTIVITAS, KEBIASAAN
+// ============================================================================
+
+/// PRD FR-2. Unik per (user_id, checkin_date) — check-in ulang di hari yang
+/// sama memperbarui baris, tidak menambah baris baru (AC-2.5).
+model DailyCheckin {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  checkinDate DateTime @map("checkin_date") @db.Date
+  moodScore   Int      @map("mood_score") @db.SmallInt
+  energyScore Int      @map("energy_score") @db.SmallInt
+  stressScore Int      @map("stress_score") @db.SmallInt
+  note        String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user       Profile        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activities ActivityLog[]
+  lifestyle  LifestyleLog[]
+
+  @@unique([userId, checkinDate], map: "uq_checkins_user_date")
+  @@index([userId, checkinDate(sort: Desc)], map: "idx_checkins_user_date")
+  @@map("daily_checkins")
+}
+
+model ActivityLog {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  checkinId       String?  @map("checkin_id") @db.Uuid
+  activityDate    DateTime @map("activity_date") @db.Date
+  category        String
+  intensity       Int      @db.SmallInt
+  durationMinutes Int?     @map("duration_minutes")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user    Profile       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checkin DailyCheckin? @relation(fields: [checkinId], references: [id], onDelete: Cascade)
+
+  @@index([userId, activityDate(sort: Desc)], map: "idx_activity_user_date")
+  @@index([checkinId], map: "idx_activity_checkin")
+  @@map("activity_logs")
+}
+
+model LifestyleLog {
+  id                      String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                  String   @map("user_id") @db.Uuid
+  checkinId               String?  @map("checkin_id") @db.Uuid
+  logDate                 DateTime @map("log_date") @db.Date
+  sleepHours              Decimal  @map("sleep_hours") @db.Decimal(3, 1)
+  sleepQuality            Int?     @map("sleep_quality") @db.SmallInt
+  screenBeforeBedMinutes  Int?     @map("screen_before_bed_minutes")
+  caffeineCups            Int?     @map("caffeine_cups") @db.SmallInt
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user    Profile       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checkin DailyCheckin? @relation(fields: [checkinId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, logDate], map: "uq_lifestyle_user_date")
+  @@index([userId, logDate(sort: Desc)], map: "idx_lifestyle_user_date")
+  @@index([checkinId], map: "idx_lifestyle_checkin")
+  @@map("lifestyle_logs")
+}
+
+// ============================================================================
+//  HASIL ANALISIS
+// ============================================================================
+
+/// Append-only: satu baris baru setiap recompute (AC-6.3).
+/// `centerValue`, `mad`, `bandLower`, `bandUpper` bertipe Decimal.
+model PersonalBaseline {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  metric      String
+  windowDays  Int      @default(28) @map("window_days") @db.SmallInt
+  sampleSize  Int      @map("sample_size") @db.SmallInt
+  centerValue Decimal  @map("center_value") @db.Decimal(4, 2)
+  mad         Decimal  @db.Decimal(4, 2)
+  bandLower   Decimal  @map("band_lower") @db.Decimal(4, 2)
+  bandUpper   Decimal  @map("band_upper") @db.Decimal(4, 2)
+  status      String
+  computedAt  DateTime @default(now()) @map("computed_at") @db.Timestamptz(6)
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, metric, computedAt(sort: Desc)], map: "idx_baseline_user_metric")
+  @@map("personal_baselines")
+}
+
+/// `enginePayload` adalah satu-satunya sumber yang boleh dikirim ke Gemini
+/// (AC-5.4). Wajib memuat periode dan sampleSize agar UI dapat menampilkan
+/// "Data dasar analisis" (AC-5.1).
+model WellbeingInsight {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  insightType    String   @map("insight_type")
+  periodStart    DateTime @map("period_start") @db.Date
+  periodEnd      DateTime @map("period_end") @db.Date
+  sampleSize     Int      @map("sample_size") @db.SmallInt
+  enginePayload  Json     @map("engine_payload") @db.JsonB
+  aiExplanation  String?  @map("ai_explanation")
+  aiModel        String?  @map("ai_model")
+  aiStatus       String   @default("pending") @map("ai_status")
+  severity       String   @default("info")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user         Profile        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recoveryPlans RecoveryPlan[]
+  warnings     EarlyWarning[]
+
+  @@unique([userId, insightType, periodEnd], map: "uq_insight_user_type_period")
+  @@index([userId, periodEnd(sort: Desc)], map: "idx_insight_user_period")
+  @@map("wellbeing_insights")
+}
+
+/// `consecutiveDays` menyimpan jumlah hari deviasi searah dalam window
+/// (aturan R-07: minimal 3 dari 5 check-in terakhir).
+model EarlyWarning {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  insightId       String?   @map("insight_id") @db.Uuid
+  metric          String
+  severity        String
+  windowStart     DateTime  @map("window_start") @db.Date
+  windowEnd       DateTime  @map("window_end") @db.Date
+  consecutiveDays Int       @map("consecutive_days") @db.SmallInt
+  baselineValue   Decimal   @map("baseline_value") @db.Decimal(4, 2)
+  bandLower       Decimal   @map("band_lower") @db.Decimal(4, 2)
+  bandUpper       Decimal   @map("band_upper") @db.Decimal(4, 2)
+  currentValue    Decimal   @map("current_value") @db.Decimal(4, 2)
+  evidence        Json      @db.JsonB
+  status          String    @default("active")
+  resolvedAt      DateTime? @map("resolved_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user    Profile           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  insight WellbeingInsight? @relation(fields: [insightId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status, windowEnd(sort: Desc)], map: "idx_warning_user_status")
+  @@index([userId, metric, createdAt(sort: Desc)], map: "idx_warning_user_metric")
+  @@map("early_warnings")
+}
+
+// ============================================================================
+//  RECOVERY & FEEDBACK (inti closed-loop)
+// ============================================================================
+
+model RecoveryPlan {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId             String    @map("user_id") @db.Uuid
+  insightId          String    @map("insight_id") @db.Uuid
+  recommendationType String    @map("recommendation_type")
+  title              String
+  description        String
+  baseScore          Decimal   @map("base_score") @db.Decimal(4, 3)
+  effectiveScore     Decimal   @map("effective_score") @db.Decimal(4, 3)
+  status             String    @default("suggested")
+  selectedAt         DateTime? @map("selected_at") @db.Timestamptz(6)
+  completedAt        DateTime? @map("completed_at") @db.Timestamptz(6)
+  expiresAt          DateTime? @map("expires_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     Profile            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  insight  WellbeingInsight   @relation(fields: [insightId], references: [id], onDelete: Cascade)
+  feedback RecoveryFeedback[]
+
+  @@index([userId, status, createdAt(sort: Desc)], map: "idx_plan_user_status")
+  @@index([insightId], map: "idx_plan_insight")
+  @@map("recovery_plans")
+}
+
+/// Boleh lebih dari satu baris per plan (AC-8.1).
+/// Sumber perhitungan `adjustment` pada PRD §9.6.
+model RecoveryFeedback {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String   @map("user_id") @db.Uuid
+  recoveryPlanId   String   @map("recovery_plan_id") @db.Uuid
+  helpful          Boolean
+  conditionChange  String   @map("condition_change")
+  effortLevel      Int?     @map("effort_level") @db.SmallInt
+  note             String?
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user Profile      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan RecoveryPlan @relation(fields: [recoveryPlanId], references: [id], onDelete: Cascade)
+
+  @@index([recoveryPlanId], map: "idx_feedback_plan")
+  @@index([userId, createdAt(sort: Desc)], map: "idx_feedback_user")
+  @@map("recovery_feedback")
+}
+
+// ============================================================================
+//  AI, REFLEKSI, CONSENT, AUDIT
+// ============================================================================
+
+/// `contextRefs` adalah bukti data apa yang benar-benar dikirim ke AI (AC-9.1).
+/// `flagged` menandai pelanggaran validator atau kata kunci krisis (§10.4).
+model AiConversation {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  threadId    String   @map("thread_id") @db.Uuid
+  role        String
+  message     String
+  contextRefs Json?    @map("context_refs") @db.JsonB
+  flagged     Boolean  @default(false)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, threadId, createdAt], map: "idx_ai_user_thread")
+  @@map("ai_conversations")
+}
+
+model WeeklyReflection {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId              String   @map("user_id") @db.Uuid
+  weekStart           DateTime @map("week_start") @db.Date
+  summary             Json     @db.JsonB
+  reflectionQuestions String[] @map("reflection_questions")
+  generatedAt         DateTime @default(now()) @map("generated_at") @db.Timestamptz(6)
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weekStart], map: "uq_reflection_user_week")
+  @@index([userId, weekStart(sort: Desc)], map: "idx_reflection_user_week")
+  @@map("weekly_reflections")
+}
+
+/// Append-only. Tidak ada policy UPDATE/DELETE di schema.sql.
+model ConsentLog {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  consentType String   @map("consent_type")
+  granted     Boolean
+  version     String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)], map: "idx_consent_user")
+  @@map("consent_logs")
+}
+
+/// `actorId` nullable agar kegagalan login (belum ada profil) tetap tercatat.
+model AuditLog {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId     String?  @map("actor_id") @db.Uuid
+  action      String
+  targetTable String?  @map("target_table")
+  targetId    String?  @map("target_id") @db.Uuid
+  metadata    Json?    @db.JsonB
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor Profile? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)], map: "idx_audit_created")
+  @@index([actorId, createdAt(sort: Desc)], map: "idx_audit_actor")
+  @@map("audit_logs")
+}
+
+// ============================================================================
+//  KONTEN PUBLIK
+// ============================================================================
+
+model EducationalContent {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug         String    @unique
+  title        String
+  category     String
+  bodyMd       String    @map("body_md")
+  contactPhone String?   @map("contact_phone")
+  published    Boolean   @default(false)
+  verifiedAt   DateTime? @map("verified_at") @db.Timestamptz(6)
+  verifiedBy   String?   @map("verified_by") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  verifier Profile? @relation(fields: [verifiedBy], references: [id], onDelete: SetNull)
+
+  @@map("educational_contents")
+}
