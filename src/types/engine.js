@@ -1,5 +1,5 @@
 // ============================================================================
-// Mindora — Engine & AI Shared Contract (Frozen D1, JSDoc)
+// Mindive — Engine & AI Shared Contract (Frozen D1, JSDoc)
 // Owner: A + B (perubahan WAJIB melalui PR + review silang)
 // Rujukan: BACKEND-SPLIT.md §4.2, §4.3, §4.4 & PRD §10.1
 // ============================================================================

@@ -1,7 +1,7 @@
 // ============================================================================
-// Mindora — Statistical Utilities for Wellbeing Engine
+// Mindive — Statistical Utilities for Wellbeing Engine
 // Owner: B
-// Rujukan: PRD-Mindora.md §9.3 (median, MAD), §9.4 (Spearman), BACKEND-SPLIT.md §3
+// Rujukan: PRD-Mindive.md §9.3 (median, MAD), §9.4 (Spearman), BACKEND-SPLIT.md §3
 // ============================================================================
 
 /**

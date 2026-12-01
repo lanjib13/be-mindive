@@ -1,5 +1,5 @@
 // ============================================================================
-// Mindora — AuthContext Contract (JSDoc)
+// Mindive — AuthContext Contract (JSDoc)
 // Owner: A (dipakai B di semua route lewat req.auth.userId)
 // Rujukan: BACKEND-SPLIT.md §4.1
 //
