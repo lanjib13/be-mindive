@@ -1,5 +1,5 @@
 // ============================================================================
-// Mindora — Recovery Plan & Feedback Service
+// Mindive — Recovery Plan & Feedback Service
 // Owner: B · Target: D6 (6 Des 2026)
 // Rujukan: PRD FR-8 · openapi.yml (/recovery/plans, /recovery/plans/:id/feedback)
 // ============================================================================

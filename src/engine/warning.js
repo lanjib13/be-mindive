@@ -1,7 +1,7 @@
 // ============================================================================
-// Mindora — Early Warning Engine (R-06..R-08)
+// Mindive — Early Warning Engine (R-06..R-08)
 // Owner: B · Target: D4 (4 Des 2026)
-// Rujukan: PRD-Mindora.md §9.5 & FR-7
+// Rujukan: PRD-Mindive.md §9.5 & FR-7
 // ============================================================================
 
 /**

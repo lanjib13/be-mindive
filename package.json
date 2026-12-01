@@ -1,7 +1,7 @@
 {
-  "name": "mindora-backend",
+  "name": "mindive-backend",
   "version": "1.0.0",
-  "description": "Mindora Personal Wellbeing Intelligence — Backend API (Express + JavaScript + Prisma + Supabase)",
+  "description": "Mindive Personal Wellbeing Intelligence — Backend API (Express + JavaScript + Prisma + Supabase)",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,6 +9,8 @@
     "start": "node src/index.js",
     "test": "vitest run",
     "test:watch": "vitest",
+    "warmup": "node scripts/warmup.js",
+    "db:check": "node scripts/db-check.js",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",
     "prisma:format": "prisma format",
@@ -16,11 +18,14 @@
     "seed:demo": "node scripts/seed-demo.js"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.0",
+    "@supabase/supabase-js": "^2.49.8",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "helmet": "^8.0.0",
+    "pg": "^8.23.1",
     "zod": "^3.24.2"
   },
   "devDependencies": {

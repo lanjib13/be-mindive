@@ -1,5 +1,5 @@
 // ============================================================================
-// Mindora — Weekly Reflection Routes
+// Mindive — Weekly Reflection Routes
 // Owner: B · Target: D7 (7 Des 2026)
 // Mount oleh A di routes/index.ts: /api/reflections
 // Endpoints: GET /weekly, POST /weekly/generate

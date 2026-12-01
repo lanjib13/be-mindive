@@ -1,7 +1,7 @@
 // ============================================================================
-// Mindora — Personal Pattern Intelligence Engine (R-04..R-05)
+// Mindive — Personal Pattern Intelligence Engine (R-04..R-05)
 // Owner: B · Target: D4 (4 Des 2026)
-// Rujukan: PRD-Mindora.md §9.4 & FR-5
+// Rujukan: PRD-Mindive.md §9.4 & FR-5
 // ============================================================================
 
 /**

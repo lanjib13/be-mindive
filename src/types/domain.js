@@ -1,7 +1,7 @@
 // ============================================================================
-// Mindora — Wellbeing Engine Domain Constants & Recommendation Catalog
+// Mindive — Wellbeing Engine Domain Constants & Recommendation Catalog
 // Owner: B
-// Rujukan: PRD-Mindora.md §9 & Lampiran C
+// Rujukan: PRD-Mindive.md §9 & Lampiran C
 // ============================================================================
 
 export const RECOMMENDATION_CATALOG = Object.freeze({
@@ -97,5 +97,5 @@ export const RECOMMENDATION_CATALOG = Object.freeze({
   },
 });
 
-export const MINDORA_DISCLAIMER =
+export const MINDIVE_DISCLAIMER =
   "Ini analisis pola dari catatan Anda, bukan diagnosis medis.";

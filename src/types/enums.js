@@ -1,5 +1,5 @@
 // ============================================================================
-// Mindora — Shared Enum Constants (Plain JavaScript)
+// Mindive — Shared Enum Constants (Plain JavaScript)
 // Sumber kebenaran: schema.sql (CHECK constraints) & openapi.yml
 // ============================================================================
 

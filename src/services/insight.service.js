@@ -1,5 +1,5 @@
 // ============================================================================
-// Mindora — Wellbeing Insight Service
+// Mindive — Wellbeing Insight Service
 // Owner: B · Target: D4 (4 Des 2026)
 // Rujukan: PRD FR-5 · openapi.yml (/analysis/run, /insights, /insights/:id)
 // ============================================================================

@@ -1,7 +1,7 @@
 // ============================================================================
-// Mindora — Wellbeing Engine Entry Point
+// Mindive — Wellbeing Engine Entry Point
 // Owner: B (dipakai A saat integrasi AI Companion & POST /api/analysis/run)
-// Rujukan: BACKEND-SPLIT.md §4.2, PRD-Mindora.md §9.7
+// Rujukan: BACKEND-SPLIT.md §4.2, PRD-Mindive.md §9.7
 //
 // STATUS: Stub D1 (mengembalikan `insufficient_data` agar Role A dapat
 // mengerjakan modul AI tanpa menunggu engine selesai).

@@ -1,5 +1,5 @@
 // ============================================================================
-// Mindora — Wellbeing Dashboard Service
+// Mindive — Wellbeing Dashboard Service
 // Owner: B · Target: D5 (5 Des 2026)
 // Rujukan: PRD FR-4 · openapi.yml (/dashboard/summary)
 //

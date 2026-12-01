@@ -1,7 +1,7 @@
 // ============================================================================
-// Mindora — Adaptive Recovery Personalization Engine (§9.6)
+// Mindive — Adaptive Recovery Personalization Engine (§9.6)
 // Owner: B · Target: D6 (6 Des 2026)
-// Rujukan: PRD-Mindora.md §9.6, FR-8, Lampiran C
+// Rujukan: PRD-Mindive.md §9.6, FR-8, Lampiran C
 // ============================================================================
 
 /**

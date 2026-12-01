@@ -1,5 +1,5 @@
 // ============================================================================
-// Mindora — Serialization Helpers (Prisma Decimal & Date -> OpenAPI JSON)
+// Mindive — Serialization Helpers (Prisma Decimal & Date -> OpenAPI JSON)
 // Owner: B (rujukan prisma/README.md §4.2)
 // ============================================================================
 

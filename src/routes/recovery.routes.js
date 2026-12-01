@@ -1,5 +1,5 @@
 // ============================================================================
-// Mindora — Adaptive Recovery & Feedback Routes
+// Mindive — Adaptive Recovery & Feedback Routes
 // Owner: B · Target: D6 (6 Des 2026)
 // Mount oleh A di routes/index.ts: /api/recovery
 // Endpoints:
