@@ -1,5 +1,5 @@
 // ============================================================================
-//  Prisma Config — Mindora Backend (Plain JavaScript)
+//  Prisma Config — Mindive Backend (Plain JavaScript)
 //  Prisma ORM v7
 //
 //  Perintah yang AMAN dijalankan:
