@@ -23,7 +23,7 @@ export function createApp() {
   app.use(helmet({ contentSecurityPolicy: false }));
   app.use(
     cors({
-      origin: parseCorsOrigins(process.env.CORS_ORIGIN || "http://localhost:5173"),
+      origin: parseCorsOrigins(process.env.CORS_ORIGIN || "http://localhost:3000"),
       credentials: true,
     })
   );

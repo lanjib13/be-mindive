@@ -40,7 +40,7 @@ Buat file `.env` di root folder `backend/` dengan variabel berikut:
 # Server
 PORT=4000
 NODE_ENV=development
-CORS_ORIGIN=http://localhost:5173
+CORS_ORIGIN=http://localhost:3000
 
 # Supabase
 SUPABASE_URL="https://<project-ref>.supabase.co"

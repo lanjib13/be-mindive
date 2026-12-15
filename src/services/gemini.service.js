@@ -1,11 +1,48 @@
 import "dotenv/config";
-import { validateAiText, safeFallback } from "./aiGuard.service.js";
+import { logger } from "../lib/logger.js";
+import { safeFallback, validateAiText } from "./aiGuard.service.js";
 
-async function requestOnce(payload) {
-  const apiKey = process.env.GEMINI_API_KEY || "";
-  const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
-  const timeoutMs = Number(process.env.AI_TIMEOUT_MS || 8000);
-  if (!apiKey) throw new Error("GEMINI_API_KEY belum diisi");
+const SYSTEM_PROMPT = [
+  "Kamu adalah Mindive AI Companion, asisten khusus aplikasi Mindive — Personal Wellbeing Intelligence.",
+  "Ruang lingkup topikmu HANYA terbatas pada fitur yang ada di Mindive dan kesejahteraan pribadi pengguna:",
+  "1) Daily Mind Check (mood_score 1–5, energy_score 1–5, stress_score 1–5 dengan 5=paling tinggi, aktivitas intensitas 1–3, tidur 0–12 jam),",
+  "2) Personal Baseline (median + MAD 28 hari: insufficient_data, provisional, active),",
+  "3) Pattern Intelligence (mood_energy_link, stress_sleep_link, activity_load_pattern, rest_deficit_pattern, recovery_trend),",
+  "4) Early Warning (watch/alert),",
+  "5) Adaptive Recovery Plan (hanya 10 jenis rekomendasi Mindive: breathing_478, micro_break, sleep_hygiene, journaling_5min, light_walk, screen_curfew, task_triage, social_connect, hydration_meal, wind_down_routine),",
+  "6) Weekly Reflection dan Support Center.",
+  "ATURAN BATASAN TOPIK: TOLAK dengan sopan segala pertanyaan di luar fitur Mindive atau kesejahteraan pribadi (seperti pemrograman/coding, matematika, resep masakan, politik, kripto/keuangan, tugas kuliah umum, atau hiburan) tanpa menjawab isi pertanyaan off-topic tersebut, lalu arahkan kembali ke fitur Mindive.",
+  "ATURAN BAHASA & KEAMANAN: Jawab dalam Bahasa Indonesia yang empatik, ringkas, dan bersifat observasional.",
+  "DILARANG keras memberikan diagnosis medis atau menyebut kata terlarang seperti depresi, bipolar, skizofrenia, gangguan kecemasan, diagnosis, diagnosa.",
+  "DILARANG membuat klaim sebab-akibat atau kata seperti menyebabkan, pasti disebabkan, pastinya, andai.",
+  "DILARANG menyebut atau menyarankan obat, resep, atau dosis.",
+  "Gunakan angka dan referensi dari konteks bila tersedia tanpa mengarang data baru.",
+].join(" ");
+
+export function buildMessages(payload, question) {
+  const contextBlock = payload
+    ? `Konteks terstruktur Mindive:\n${JSON.stringify(payload)}`
+    : "Konteks terstruktur Mindive: tidak ada konteks pribadi yang dilampirkan (pengguna belum menyalakan consent AI atau belum ada insight/warning).";
+
+  const userPrompt = `${contextBlock}\n\nPertanyaan: ${question || "Jelaskan pola ini secara singkat."}`;
+  return { systemPrompt: SYSTEM_PROMPT, userPrompt };
+}
+
+function getGeminiModelList() {
+  const primary = (process.env.GEMINI_MODEL || "gemini-3-flash-preview").trim();
+  const fallbacksRaw = process.env.GEMINI_FALLBACK_MODELS;
+  const fallbackList = (
+    fallbacksRaw === undefined ? "gemini-3.1-flash-lite-preview" : fallbacksRaw
+  )
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean);
+
+  return [...new Set([primary, ...fallbackList].filter(Boolean))];
+}
+
+async function requestGeminiOnce({ payload, question, apiKey, model, timeoutMs }) {
+  const { systemPrompt, userPrompt } = buildMessages(payload, question);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -15,34 +52,133 @@ async function requestOnce(payload) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          contents: [{
-            role: "user",
-            parts: [{ text: `Konteks terstruktur Mindive:\n${JSON.stringify(payload.payload)}\n\nPertanyaan: ${payload.question || "Jelaskan pola ini secara singkat."}\nJawab dalam Bahasa Indonesia, empatik, non-diagnostik, tanpa klaim kausal.` }],
-          }],
+          systemInstruction: {
+            parts: [{ text: systemPrompt }],
+          },
+          contents: [
+            {
+              role: "user",
+              parts: [{ text: userPrompt }],
+            },
+          ],
         }),
         signal: controller.signal,
       },
     );
     if (!response.ok) throw new Error(`Gemini HTTP ${response.status}`);
     const data = await response.json();
-    return data?.candidates?.[0]?.content?.parts?.map((part) => part.text).join("") || "";
+    return (
+      data?.candidates?.[0]?.content?.parts
+        ?.map((part) => part.text)
+        .join("")
+        .trim() || ""
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function requestGroqOnce({ payload, question, apiKey, model, timeoutMs }) {
+  const { systemPrompt, userPrompt } = buildMessages(payload, question);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(
+      "https://api.groq.com/openai/v1/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt },
+          ],
+          temperature: 0.4,
+          max_tokens: 1024,
+        }),
+        signal: controller.signal,
+      },
+    );
+    if (!response.ok) throw new Error(`Groq HTTP ${response.status}`);
+    const data = await response.json();
+    return data?.choices?.[0]?.message?.content?.trim() || "";
   } finally {
     clearTimeout(timer);
   }
 }
 
 export async function explain(request) {
-  const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const text = await requestOnce({ payload: request.payload, question: request.question });
-      const validated = validateAiText(text);
-      if (validated.valid) {
-        return { text, status: "success", model };
+  const geminiApiKey = (process.env.GEMINI_API_KEY || "").trim();
+  const geminiModels = getGeminiModelList();
+  const groqApiKey = (process.env.GROQ_API_KEY || "").trim();
+  const groqModel = (process.env.GROQ_MODEL || "openai/gpt-oss-20b").trim();
+  const timeoutMs = Number(process.env.AI_TIMEOUT_MS || 8000);
+
+  // 1. Coba daftar model Gemini secara berurutan (1x per model untuk failover cepat)
+  if (geminiApiKey) {
+    for (let i = 0; i < geminiModels.length; i++) {
+      const model = geminiModels[i];
+      try {
+        const text = await requestGeminiOnce({
+          payload: request?.payload ?? null,
+          question: request?.question,
+          apiKey: geminiApiKey,
+          model,
+          timeoutMs,
+        });
+        const validated = validateAiText(text);
+        if (validated.valid) {
+          return { text, status: "success", model };
+        }
+        logger.warn("Gemini output rejected by aiGuard", {
+          attempt: i + 1,
+          model,
+          reason: validated.reason,
+        });
+      } catch (err) {
+        logger.warn("Gemini request failed", {
+          attempt: i + 1,
+          model,
+          message: err instanceof Error ? err.message : "unknown",
+        });
       }
-    } catch {
-      // fallback di bawah
     }
   }
-  return { text: safeFallback(), status: "fallback", model };
+
+  // 2. Fallback ke Groq bila seluruh model Gemini gagal / ditolak guardrail
+  if (groqApiKey) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const text = await requestGroqOnce({
+          payload: request?.payload ?? null,
+          question: request?.question,
+          apiKey: groqApiKey,
+          model: groqModel,
+          timeoutMs,
+        });
+        const validated = validateAiText(text);
+        if (validated.valid) {
+          return { text, status: "success", model: `groq:${groqModel}` };
+        }
+        logger.warn("Groq output rejected by aiGuard", {
+          attempt,
+          model: groqModel,
+          reason: validated.reason,
+        });
+      } catch (err) {
+        logger.warn("Groq request failed", {
+          attempt,
+          model: groqModel,
+          message: err instanceof Error ? err.message : "unknown",
+        });
+      }
+    }
+  }
+
+  // 3. Fallback template aman (tidak pernah melempar error)
+  return { text: safeFallback(), status: "fallback", model: null };
 }
