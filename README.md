@@ -165,3 +165,4 @@ Seluruh endpoint di bawah memerlukan header `Authorization: Bearer <supabase_jwt
 - **Filter `userId` Wajib di Service Layer:** Koneksi Prisma memakai role `BYPASSRLS`; seluruh query wajib menyertakan `userId: req.auth.userId` yang berasal dari verifikasi JWT (tidak pernah dari `req.body` atau `req.query`).
 - **Konversi `Decimal` ke `number`:** Semua kolom `numeric` PostgreSQL dikonversi lewat `src/lib/serialize.js` sebelum dikirim sebagai JSON.
 - **Kredensial:** Jangan pernah meng-commit `.env`.
+.
