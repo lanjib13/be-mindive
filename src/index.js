@@ -7,6 +7,7 @@ import { createApp } from "./app.js";
 import { logger } from "./lib/logger.js";
 import { disconnectPrisma } from "./lib/prisma.js";
 
+
 const { PORT, NODE_ENV = "development" } = process.env;
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
