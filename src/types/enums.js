@@ -99,3 +99,23 @@ export const CONTENT_CATEGORIES = Object.freeze([
   "emergency_contact",
   "professional_reference",
 ]);
+
+export const AVATAR_CHARACTERS = Object.freeze([
+  "calm",
+  "happy",
+  "joyful",
+  "focused",
+  "neutral",
+  "tired",
+  "anxious",
+  "stressed",
+  "drained",
+]);
+
+export const DEFAULT_AVATAR_CHARACTER = "calm";
+
+export function resolveAvatarCharacter(value) {
+  return typeof value === "string" && AVATAR_CHARACTERS.includes(value)
+    ? value
+    : DEFAULT_AVATAR_CHARACTER;
+}

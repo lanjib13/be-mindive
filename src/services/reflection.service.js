@@ -3,6 +3,7 @@
 // Owner: B · Rujukan: PRD FR-10 · openapi.yml (/reflections/weekly, /reflections/weekly/generate)
 // ============================================================================
 
+import { HttpError } from "../lib/http.js";
 import { prisma } from "../lib/prisma.js";
 import { toDateString, toNumber } from "../lib/serialize.js";
 import { mean, roundTo } from "../lib/stats.js";
@@ -62,10 +63,19 @@ function buildReflectionQuestions(summary) {
 }
 
 function formatReflection(row) {
+  const rawSummary =
+    row.summary && typeof row.summary === "object" ? { ...row.summary } : {};
+  const rawNotes =
+    rawSummary._notes && typeof rawSummary._notes === "object"
+      ? rawSummary._notes
+      : {};
+  delete rawSummary._notes;
+
   return {
     week_start: toDateString(row.weekStart),
-    summary: row.summary,
+    summary: rawSummary,
     reflection_questions: row.reflectionQuestions,
+    notes: rawNotes,
     generated_at: row.generatedAt.toISOString(),
   };
 }
@@ -106,12 +116,22 @@ export const reflectionService = {
     const prevWeekEndIso = shiftDate(weekStartIso, -1);
 
     const [
+      existingReflection,
       thisWeekCheckins,
       prevWeekCheckins,
       thisWeekLifestyle,
       thisWeekPlans,
       thisWeekFeedback,
     ] = await Promise.all([
+      prisma.weeklyReflection.findUnique({
+        where: {
+          userId_weekStart: {
+            userId,
+            weekStart: toUtcDate(weekStartIso),
+          },
+        },
+        select: { summary: true },
+      }),
       prisma.dailyCheckin.findMany({
         where: {
           userId,
@@ -167,6 +187,11 @@ export const reflectionService = {
       return roundTo(c - p, 2);
     };
 
+    const avgOf = (arr) => {
+      const m = mean(arr);
+      return m !== null ? roundTo(m, 1) : null;
+    };
+
     const sleepValues = thisWeekLifestyle
       .map((l) => toNumber(l.sleepHours))
       .filter((v) => v !== null);
@@ -179,9 +204,20 @@ export const reflectionService = {
     const todayIso = toDateString(new Date());
     const streakAnchor = weekEndIso > todayIso ? todayIso : weekEndIso;
 
+    const existingNotes =
+      existingReflection?.summary &&
+      typeof existingReflection.summary === "object" &&
+      existingReflection.summary._notes &&
+      typeof existingReflection.summary._notes === "object"
+        ? existingReflection.summary._notes
+        : {};
+
     const summary = {
       days_recorded: thisWeekCheckins.length,
       streak: computeStreak(datesDesc, streakAnchor),
+      avg_mood: avgOf(thisWeekCheckins.map((c) => c.moodScore)),
+      avg_energy: avgOf(thisWeekCheckins.map((c) => c.energyScore)),
+      avg_stress: avgOf(thisWeekCheckins.map((c) => c.stressScore)),
       mood_delta: delta(
         thisWeekCheckins.map((c) => c.moodScore),
         prevWeekCheckins.map((c) => c.moodScore)
@@ -202,6 +238,11 @@ export const reflectionService = {
       low_data: thisWeekCheckins.length < 3,
     };
 
+    const summaryForDb = {
+      ...summary,
+      ...(Object.keys(existingNotes).length > 0 ? { _notes: existingNotes } : {}),
+    };
+
     const reflectionQuestions = buildReflectionQuestions(summary);
 
     const saved = await prisma.weeklyReflection.upsert({
@@ -212,18 +253,63 @@ export const reflectionService = {
         },
       },
       update: {
-        summary,
+        summary: summaryForDb,
         reflectionQuestions,
         generatedAt: new Date(),
       },
       create: {
         userId,
         weekStart: toUtcDate(weekStartIso),
-        summary,
+        summary: summaryForDb,
         reflectionQuestions,
       },
     });
 
     return formatReflection(saved);
+  },
+
+  /**
+   * PATCH /api/reflections/weekly/:weekStart/notes — Simpan jawaban/catatan refleksi mingguan pengguna.
+   */
+  async saveReflectionNotes(userId, weekStartIso, notes) {
+    const existing = await prisma.weeklyReflection.findUnique({
+      where: {
+        userId_weekStart: {
+          userId,
+          weekStart: toUtcDate(weekStartIso),
+        },
+      },
+    });
+    if (!existing) {
+      throw new HttpError(404, "NOT_FOUND", "Refleksi mingguan tidak ditemukan.");
+    }
+
+    const cleanedNotes = {};
+    for (const [key, value] of Object.entries(notes ?? {})) {
+      if (typeof value === "string") {
+        const trimmed = value.trim();
+        if (trimmed.length > 0) {
+          cleanedNotes[key] = trimmed;
+        }
+      }
+    }
+
+    const baseSummary =
+      existing.summary && typeof existing.summary === "object"
+        ? { ...existing.summary }
+        : {};
+    delete baseSummary._notes;
+
+    const updated = await prisma.weeklyReflection.update({
+      where: { id: existing.id },
+      data: {
+        summary: {
+          ...baseSummary,
+          _notes: cleanedNotes,
+        },
+      },
+    });
+
+    return formatReflection(updated);
   },
 };

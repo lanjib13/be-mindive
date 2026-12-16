@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { profileService } from "../services/profile.service.js";
 import { validate } from "../lib/validate.js";
+import { AVATAR_CHARACTERS } from "../types/enums.js";
 
 export const meRouter = Router();
 meRouter.use(requireAuth);
@@ -17,6 +18,7 @@ meRouter.patch("/profile", (req, res, next) => {
     activity_profile: z.enum(["student", "worker", "general", "other"]).optional(),
     active_hours: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/).optional(),
     timezone: z.string().optional(),
+    avatar_character: z.enum(AVATAR_CHARACTERS).optional(),
   });
   profileService.updateProfile(req.auth, validate(schema, req.body))
     .then((body) => res.status(200).json(body)).catch(next);
@@ -38,6 +40,7 @@ onboardingRouter.post("/complete", requireAuth, (req, res, next) => {
     activity_profile: z.enum(["student", "worker", "general", "other"]),
     active_hours: z.string().optional(),
     timezone: z.string().optional(),
+    avatar_character: z.enum(AVATAR_CHARACTERS).optional(),
   });
   profileService.completeOnboarding(req.auth, validate(schema, req.body))
     .then((body) => res.status(200).json(body)).catch(next);

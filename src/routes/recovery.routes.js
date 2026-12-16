@@ -36,7 +36,7 @@ const listPlansSchema = z.object({
 });
 
 const createPlanSchema = z.object({
-  insight_id: z.string().uuid(),
+  insight_id: z.string().uuid().optional(),
   recommendation_type: z.enum(RECOMMENDATION_TYPES),
 });
 

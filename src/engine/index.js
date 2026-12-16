@@ -329,10 +329,56 @@ export async function runAnalysis(opts) {
     })
   );
 
-  // Simpan warning baru (tautkan ke insight utama jika tersedia)
+  // Simpan atau perbarui warning secara idempoten (deduplikasi + eskalasi bersih)
   const primaryInsightId = savedInsights[0]?.id ?? null;
   const savedWarnings = [];
   for (const w of warningEval.warnings) {
+    const existingOpen = await prisma.earlyWarning.findFirst({
+      where: {
+        userId,
+        metric: w.metric,
+        status: { in: ["active", "acknowledged"] },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    if (existingOpen && existingOpen.severity === w.severity) {
+      const updated = await prisma.earlyWarning.update({
+        where: { id: existingOpen.id },
+        data: {
+          insightId: primaryInsightId,
+          windowStart: toUtcDate(w.windowStart),
+          windowEnd: toUtcDate(w.windowEnd),
+          consecutiveDays: w.consecutiveDays,
+          baselineValue: w.baselineValue,
+          bandLower: w.bandLower,
+          bandUpper: w.bandUpper,
+          currentValue: w.currentValue,
+          evidence: w.evidence,
+        },
+      });
+      savedWarnings.push(serializeWarningRow(updated));
+      continue;
+    }
+
+    if (
+      existingOpen &&
+      existingOpen.severity === "watch" &&
+      w.severity === "alert"
+    ) {
+      await prisma.earlyWarning.updateMany({
+        where: {
+          userId,
+          metric: w.metric,
+          status: { in: ["active", "acknowledged"] },
+        },
+        data: {
+          status: "resolved",
+          resolvedAt: now,
+        },
+      });
+    }
+
     const created = await prisma.earlyWarning.create({
       data: {
         userId,

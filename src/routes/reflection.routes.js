@@ -16,6 +16,19 @@ const weekSchema = z.object({
     .optional(),
 });
 
+const weekStartParamSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Format weekStart harus YYYY-MM-DD.");
+
+const saveNotesSchema = z.object({
+  notes: z
+    .record(z.string().max(16), z.string().max(500))
+    .refine(
+      (obj) => Object.keys(obj).length <= 10,
+      "Maksimal 10 catatan refleksi."
+    ),
+});
+
 export const reflectionRouter = Router();
 
 reflectionRouter.get(
@@ -38,5 +51,20 @@ reflectionRouter.post(
       body
     );
     res.status(201).json(result);
+  })
+);
+
+reflectionRouter.patch(
+  "/weekly/:weekStart/notes",
+  asyncHandler(async (req, res) => {
+    const userId = requireUserId(req);
+    const weekStart = parseOrThrow(weekStartParamSchema, req.params.weekStart);
+    const body = parseOrThrow(saveNotesSchema, req.body ?? {});
+    const result = await reflectionService.saveReflectionNotes(
+      userId,
+      weekStart,
+      body.notes
+    );
+    res.json(result);
   })
 );

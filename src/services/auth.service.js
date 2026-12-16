@@ -6,12 +6,18 @@ import { AppError, errors } from "../lib/errors.js";
 import { logger } from "../lib/logger.js";
 import { validate } from "../lib/validate.js";
 import { evictTokenCache } from "../middleware/requireAuth.js";
+import {
+  AVATAR_CHARACTERS,
+  DEFAULT_AVATAR_CHARACTER,
+  resolveAvatarCharacter,
+} from "../types/enums.js";
 
 const registerSchema = z.object({
   email: z.string().email().max(254),
   password: z.string().min(8).max(72),
   display_name: z.string().min(2).max(40),
   activity_profile: z.enum(["student", "worker", "general", "other"]).optional().default("general"),
+  avatar_character: z.enum(AVATAR_CHARACTERS).optional().default(DEFAULT_AVATAR_CHARACTER),
   privacy_consent: z.literal(true, { errorMap: () => ({ message: "Persetujuan privasi wajib diberikan." }) }),
   consent_version: z.string().min(1),
 });
@@ -43,7 +49,7 @@ async function getAuthContext(user) {
   };
 }
 
-function serializeMe(profile, role, email) {
+function serializeMe(profile, role, email, avatarCharacter = DEFAULT_AVATAR_CHARACTER) {
   return {
     id: profile.id,
     display_name: profile.displayName,
@@ -51,6 +57,7 @@ function serializeMe(profile, role, email) {
     activity_profile: profile.activityProfile,
     active_hours: profile.activeHours,
     timezone: profile.timezone,
+    avatar_character: resolveAvatarCharacter(avatarCharacter),
     onboarding_completed: profile.onboardingCompleted,
     privacy_consent_at: profile.privacyConsentAt?.toISOString() || null,
     ai_data_consent: profile.aiDataConsent,
@@ -77,7 +84,11 @@ export const authService = {
         email: input.email,
         password: input.password,
         options: {
-          data: { display_name: input.display_name, activity_profile: input.activity_profile },
+          data: {
+            display_name: input.display_name,
+            activity_profile: input.activity_profile,
+            avatar_character: input.avatar_character,
+          },
         },
       });
       if (error) {
@@ -114,6 +125,7 @@ export const authService = {
         user_metadata: {
           display_name: input.display_name,
           activity_profile: input.activity_profile,
+          avatar_character: input.avatar_character,
         },
       });
       if (error) {
@@ -176,7 +188,12 @@ export const authService = {
     const context = await getAuthContext(authUser);
     const emailVerified = Boolean(authUser.email_confirmed_at);
     return {
-      user: serializeMe(context.profile, context.role, authUser.email || input.email),
+      user: serializeMe(
+        context.profile,
+        context.role,
+        authUser.email || input.email,
+        input.avatar_character,
+      ),
       email_verification_required: !emailVerified,
       access_token: authSession?.access_token || null,
       refresh_token: authSession?.refresh_token || null,
@@ -198,7 +215,12 @@ export const authService = {
     const { profile, role } = await getAuthContext(data.user);
     const emailVerified = Boolean(data.user.email_confirmed_at);
     return {
-      user: serializeMe(profile, role, data.user.email || input.email),
+      user: serializeMe(
+        profile,
+        role,
+        data.user.email || input.email,
+        data.user.user_metadata?.avatar_character,
+      ),
       email_verification_required: !emailVerified,
       access_token: data.session?.access_token || null,
       refresh_token: data.session?.refresh_token || null,
@@ -239,7 +261,7 @@ export const authService = {
   async session(auth) {
     const { profile, role } = await getAuthContext({ id: auth.userId });
     return {
-      user: serializeMe(profile, role, auth.email),
+      user: serializeMe(profile, role, auth.email, auth.avatarCharacter),
       role,
       expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
       refresh_expires_at: null,

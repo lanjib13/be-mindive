@@ -28,6 +28,8 @@ export function formatRecoveryPlan(row) {
     completed_at: row.completedAt ? row.completedAt.toISOString() : null,
     expires_at: row.expiresAt ? row.expiresAt.toISOString() : null,
     created_at: row.createdAt.toISOString(),
+    feedback_count: Array.isArray(row.feedback) ? row.feedback.length : 0,
+    feedback: Array.isArray(row.feedback) ? row.feedback.map(formatFeedback) : [],
   };
 }
 
@@ -73,6 +75,7 @@ export const recoveryService = {
     const [rows, total] = await Promise.all([
       prisma.recoveryPlan.findMany({
         where,
+        include: { feedback: { orderBy: { createdAt: "desc" } } },
         orderBy: { createdAt: "desc" },
         skip,
         take: limit,
@@ -92,12 +95,26 @@ export const recoveryService = {
    * POST /api/recovery/plans — Pilih rekomendasi dari insight -> buat plan berstatus `selected` (+72 jam expires_at).
    */
   async createPlan(userId, { insight_id, recommendation_type }) {
-    const insight = await prisma.wellbeingInsight.findFirst({
-      where: { id: insight_id, userId },
-      select: { id: true },
-    });
+    await expireStalePlans(userId);
+
+    const insight = insight_id
+      ? await prisma.wellbeingInsight.findFirst({
+          where: { id: insight_id, userId },
+          select: { id: true },
+        })
+      : await prisma.wellbeingInsight.findFirst({
+          where: { userId },
+          orderBy: [{ periodEnd: "desc" }, { createdAt: "desc" }],
+          select: { id: true },
+        });
     if (!insight) {
-      throw new HttpError(404, "NOT_FOUND", "Insight tidak ditemukan.");
+      throw new HttpError(
+        insight_id ? 404 : 400,
+        insight_id ? "NOT_FOUND" : "INSIGHT_REQUIRED",
+        insight_id
+          ? "Insight tidak ditemukan."
+          : "Jalankan analisis pola terlebih dahulu sebelum membuat rencana pemulihan."
+      );
     }
 
     const catalogItem = RECOMMENDATION_CATALOG[recommendation_type];
@@ -107,6 +124,20 @@ export const recoveryService = {
         "VALIDATION_ERROR",
         "Jenis rekomendasi tidak dikenali."
       );
+    }
+
+    const existingActive = await prisma.recoveryPlan.findFirst({
+      where: {
+        userId,
+        recommendationType: catalogItem.recommendationType,
+        status: { in: ["selected", "in_progress"] },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
+      include: { feedback: { orderBy: { createdAt: "desc" } } },
+      orderBy: { createdAt: "desc" },
+    });
+    if (existingActive) {
+      return formatRecoveryPlan(existingActive);
     }
 
     const feedbackRows = await prisma.recoveryFeedback.findMany({
@@ -138,6 +169,7 @@ export const recoveryService = {
         selectedAt: now,
         expiresAt,
       },
+      include: { feedback: { orderBy: { createdAt: "desc" } } },
     });
 
     return formatRecoveryPlan(created);
@@ -191,11 +223,11 @@ export const recoveryService = {
       throw new HttpError(404, "NOT_FOUND", "Rencana pemulihan tidak ditemukan.");
     }
 
-    // AC-8.5: Plan kedaluwarsa ditolak 409 PLAN_EXPIRED
-    if (
-      plan.status === "expired" ||
-      (plan.expiresAt && plan.expiresAt < new Date())
-    ) {
+    // AC-8.5: Plan kedaluwarsa ditolak 409 PLAN_EXPIRED (kecuali plan yang sudah completed)
+    const isExpiredByTime =
+      plan.status !== "completed" &&
+      Boolean(plan.expiresAt && plan.expiresAt < new Date());
+    if (plan.status === "expired" || isExpiredByTime) {
       if (plan.status !== "expired") {
         await prisma.recoveryPlan.update({
           where: { id: plan.id },

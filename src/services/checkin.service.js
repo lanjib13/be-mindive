@@ -318,6 +318,12 @@ export const checkinService = {
       },
     });
 
+    try {
+      await runAnalysis({ userId });
+    } catch {
+      // Kegagalan analisis non-fatal agar penyimpanan catatan tetap berhasil
+    }
+
     return formatCheckinDetail(updated);
   },
 
@@ -422,6 +428,12 @@ export const checkinService = {
       },
     });
 
+    try {
+      await runAnalysis({ userId });
+    } catch {
+      // Kegagalan analisis non-fatal agar penyimpanan catatan tetap berhasil
+    }
+
     return formatLifestyle(row);
   },
 
@@ -450,6 +462,12 @@ export const checkinService = {
           : {}),
       },
     });
+
+    try {
+      await runAnalysis({ userId });
+    } catch {
+      // Kegagalan analisis non-fatal agar penyimpanan catatan tetap berhasil
+    }
 
     return formatLifestyle(updated);
   },

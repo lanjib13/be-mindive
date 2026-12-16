@@ -1,7 +1,25 @@
 import { getPrisma } from "../lib/prisma.js";
 import { errors } from "../lib/errors.js";
+import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
+import { evictUserTokenCache } from "../middleware/requireAuth.js";
+import { resolveAvatarCharacter } from "../types/enums.js";
 
-function serializeProfile(profile, role, email) {
+async function persistAvatarCharacter(userId, avatarCharacter) {
+  const normalized = resolveAvatarCharacter(avatarCharacter);
+  const supabase = getSupabaseAdmin();
+  const { data: userRes } = await supabase.auth.admin.getUserById(userId);
+  const existingMeta =
+    userRes?.user?.user_metadata && typeof userRes.user.user_metadata === "object"
+      ? userRes.user.user_metadata
+      : {};
+  await supabase.auth.admin.updateUserById(userId, {
+    user_metadata: { ...existingMeta, avatar_character: normalized },
+  });
+  evictUserTokenCache(userId);
+  return normalized;
+}
+
+function serializeProfile(profile, role, email, avatarCharacter) {
   if (!profile) throw errors.notFound("Profil tidak ditemukan.");
   return {
     id: profile.id,
@@ -10,6 +28,7 @@ function serializeProfile(profile, role, email) {
     activity_profile: profile.activityProfile,
     active_hours: profile.activeHours,
     timezone: profile.timezone,
+    avatar_character: resolveAvatarCharacter(avatarCharacter),
     onboarding_completed: profile.onboardingCompleted,
     privacy_consent_at: profile.privacyConsentAt?.toISOString() || null,
     ai_data_consent: profile.aiDataConsent,
@@ -23,7 +42,7 @@ export const profileService = {
   async getMe(auth) {
     const prisma = getPrisma();
     const profile = await prisma.profile.findUnique({ where: { id: auth.userId } });
-    return serializeProfile(profile, auth.role, auth.email);
+    return serializeProfile(profile, auth.role, auth.email, auth.avatarCharacter);
   },
 
   async updateProfile(auth, input) {
@@ -38,7 +57,11 @@ export const profileService = {
         ...(input.timezone !== undefined && { timezone: input.timezone }),
       },
     });
-    return serializeProfile(profile, auth.role, auth.email);
+    const avatarCharacter =
+      input.avatar_character !== undefined
+        ? await persistAvatarCharacter(auth.userId, input.avatar_character)
+        : auth.avatarCharacter;
+    return serializeProfile(profile, auth.role, auth.email, avatarCharacter);
   },
 
   async recordConsent(auth, input) {
@@ -95,6 +118,10 @@ export const profileService = {
         onboardingCompleted: true,
       },
     });
-    return serializeProfile(updated, auth.role, auth.email);
+    const avatarCharacter =
+      input.avatar_character !== undefined
+        ? await persistAvatarCharacter(auth.userId, input.avatar_character)
+        : auth.avatarCharacter;
+    return serializeProfile(updated, auth.role, auth.email, avatarCharacter);
   },
 };
