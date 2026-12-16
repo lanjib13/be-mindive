@@ -61,8 +61,8 @@ describe("A — Gemini multi-model -> Groq fallback chain", () => {
 
   beforeEach(() => {
     process.env.GEMINI_API_KEY = "test-gemini-key";
-    process.env.GEMINI_MODEL = "gemini-3-flash-preview";
-    process.env.GEMINI_FALLBACK_MODELS = "gemini-3.1-flash-lite-preview";
+    process.env.GEMINI_MODEL = "gemini-3.1-flash-lite-preview";
+    process.env.GEMINI_FALLBACK_MODELS = "gemini-3-flash-preview";
     process.env.GROQ_API_KEY = "test-groq-key";
     process.env.GROQ_MODEL = "openai/gpt-oss-20b";
     process.env.AI_TIMEOUT_MS = "2000";
@@ -91,14 +91,14 @@ describe("A — Gemini multi-model -> Groq fallback chain", () => {
     const res = await explain({ payload: null, locale: "id-ID", question: "Bagaimana pola saya?" });
 
     expect(res.status).toBe("success");
-    expect(res.model).toBe("gemini-3-flash-preview");
+    expect(res.model).toBe("gemini-3.1-flash-lite-preview");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0][0])).toContain("gemini-3-flash-preview");
+    expect(String(fetchMock.mock.calls[0][0])).toContain("gemini-3.1-flash-lite-preview");
   });
 
-  it("beralih ke Gemini cadangan (gemini-3.1-flash-lite-preview) saat Gemini utama HTTP 503", async () => {
+  it("beralih ke Gemini cadangan (gemini-3-flash-preview) saat Gemini utama HTTP 503", async () => {
     const fetchMock = vi.fn(async (url) => {
-      if (String(url).includes("gemini-3-flash-preview")) {
+      if (String(url).includes("gemini-3.1-flash-lite-preview")) {
         return { ok: false, status: 503, json: async () => ({}) };
       }
       return {
@@ -119,9 +119,9 @@ describe("A — Gemini multi-model -> Groq fallback chain", () => {
     const res = await explain({ payload: null, locale: "id-ID", question: "Langkah kecil?" });
 
     expect(res.status).toBe("success");
-    expect(res.model).toBe("gemini-3.1-flash-lite-preview");
+    expect(res.model).toBe("gemini-3-flash-preview");
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(String(fetchMock.mock.calls[1][0])).toContain("gemini-3.1-flash-lite-preview");
+    expect(String(fetchMock.mock.calls[1][0])).toContain("gemini-3-flash-preview");
   });
 
   it("otomatis fallback ke Groq saat seluruh model Gemini gagal", async () => {

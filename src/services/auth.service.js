@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin.js";
+import { createSupabaseUserClient } from "../lib/supabaseUser.js";
 import { getPrisma } from "../lib/prisma.js";
 import { AppError, errors } from "../lib/errors.js";
 import { logger } from "../lib/logger.js";
 import { validate } from "../lib/validate.js";
+import { evictTokenCache } from "../middleware/requireAuth.js";
 
 const registerSchema = z.object({
   email: z.string().email().max(254),
@@ -207,9 +209,13 @@ export const authService = {
   },
 
   async refresh(refreshToken) {
-    if (!refreshToken) throw new AppError(401, "INVALID_REFRESH_TOKEN", "Sesi Anda sudah berakhir. Silakan login kembali.", {});
-    const { data, error } = await getSupabaseAdmin().auth.refreshSession({ refreshToken });
-    if (error || !data.session) {
+    if (!refreshToken || typeof refreshToken !== "string") {
+      throw new AppError(401, "INVALID_REFRESH_TOKEN", "Sesi Anda sudah berakhir. Silakan login kembali.", {});
+    }
+    const { data, error } = await createSupabaseUserClient().auth.refreshSession({
+      refresh_token: refreshToken,
+    });
+    if (error || !data?.session) {
       throw new AppError(401, "INVALID_REFRESH_TOKEN", "Sesi Anda sudah berakhir. Silakan login kembali.", {});
     }
     return {
@@ -220,9 +226,10 @@ export const authService = {
     };
   },
 
-  async logout(auth, refreshToken) {
+  async logout(auth, refreshToken, accessToken) {
+    evictTokenCache(accessToken);
     if (refreshToken) {
-      await getSupabaseAdmin().auth.admin.signOut(refreshToken);
+      await getSupabaseAdmin().auth.admin.signOut(refreshToken).catch(() => undefined);
     }
     await getPrisma().auditLog.create({
       data: { actorId: auth.userId, action: "auth.logout", metadata: {} },
@@ -248,10 +255,13 @@ export const authService = {
   },
 
   async resetPassword(body) {
-    const input = z.object({
-      access_token: z.string().min(1),
-      new_password: z.string().min(8).max(72),
-    }).parse(body);
+    const input = validate(
+      z.object({
+        access_token: z.string().min(1),
+        new_password: z.string().min(8).max(72),
+      }),
+      body,
+    );
     const supabase = getSupabaseAdmin();
     const { data, error: userError } = await supabase.auth.getUser(input.access_token);
     if (userError || !data.user) {

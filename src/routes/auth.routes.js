@@ -15,9 +15,11 @@ authRouter.post("/login", rateLimit({ ...RATE_LIMITS.login, keyPrefix: "login" }
 authRouter.post("/refresh", (req, res, next) =>
   authService.refresh(req.body.refresh_token).then((body) => res.status(200).json(body)).catch(next),
 );
-authRouter.post("/logout", requireAuth, (req, res, next) =>
-  authService.logout(req.auth, req.body?.refresh_token).then(() => res.status(204).end()).catch(next),
-);
+authRouter.post("/logout", requireAuth, (req, res, next) => {
+  const header = req.headers.authorization || "";
+  const accessToken = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  authService.logout(req.auth, req.body?.refresh_token, accessToken).then(() => res.status(204).end()).catch(next);
+});
 authRouter.get("/session", requireAuth, (req, res, next) =>
   authService.session(req.auth).then((body) => res.status(200).json(body)).catch(next),
 );

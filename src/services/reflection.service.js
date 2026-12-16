@@ -176,9 +176,12 @@ export const reflectionService = {
       .map((c) => toDateString(c.checkinDate))
       .sort((a, b) => b.localeCompare(a));
 
+    const todayIso = toDateString(new Date());
+    const streakAnchor = weekEndIso > todayIso ? todayIso : weekEndIso;
+
     const summary = {
       days_recorded: thisWeekCheckins.length,
-      streak: computeStreak(datesDesc, weekEndIso),
+      streak: computeStreak(datesDesc, streakAnchor),
       mood_delta: delta(
         thisWeekCheckins.map((c) => c.moodScore),
         prevWeekCheckins.map((c) => c.moodScore)

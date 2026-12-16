@@ -238,95 +238,96 @@ export async function runAnalysis(opts) {
 
   const feedbackByType = aggregateFeedbackByType(feedbackRows);
 
-  // 6 & 7. Susun EnginePayload, panggil explainer AI (atau fallback), dan upsert idempoten
-  const savedInsights = [];
-  for (const cand of insightCandidates) {
-    const recSelection = selectRecommendations({
-      triggerKey: cand.insightType,
-      feedbackByType,
-      limit: 3,
-    });
+  // 6 & 7. Susun EnginePayload, panggil explainer AI secara paralel, lalu upsert idempoten
+  const savedInsights = await Promise.all(
+    insightCandidates.map(async (cand) => {
+      const recSelection = selectRecommendations({
+        triggerKey: cand.insightType,
+        feedbackByType,
+        limit: 3,
+      });
 
-    const payload = buildEnginePayload({
-      periodStart: cand.periodStart,
-      periodEnd: cand.periodEnd,
-      sampleSize: cand.sampleSize,
-      records,
-      baselines: baselineEval.baselines,
-      insights: [cand],
-      warnings: warningEval.warnings,
-      allowedRecommendations: recSelection.items.map(
-        (r) => r.recommendationType
-      ),
-    });
+      const payload = buildEnginePayload({
+        periodStart: cand.periodStart,
+        periodEnd: cand.periodEnd,
+        sampleSize: cand.sampleSize,
+        records,
+        baselines: baselineEval.baselines,
+        insights: [cand],
+        warnings: warningEval.warnings,
+        allowedRecommendations: recSelection.items.map(
+          (r) => r.recommendationType
+        ),
+      });
 
-    // Simpan evidence terstruktur + summary di dalam enginePayload agar UI selalu dapat menampilkan "Data dasar analisis" (AC-5.1)
-    const enrichedPayload = {
-      ...payload,
-      evidence: cand.evidence,
-      summary: cand.fallbackSummary,
-    };
+      // Simpan evidence terstruktur + summary di dalam enginePayload agar UI selalu dapat menampilkan "Data dasar analisis" (AC-5.1)
+      const enrichedPayload = {
+        ...payload,
+        evidence: cand.evidence,
+        summary: cand.fallbackSummary,
+      };
 
-    let aiExplanation = cand.fallbackExplanation;
-    let aiStatus = "fallback";
-    let aiModel = null;
+      let aiExplanation = cand.fallbackExplanation;
+      let aiStatus = "fallback";
+      let aiModel = null;
 
-    if (typeof explainer === "function") {
-      try {
-        const res = await explainer({ payload, locale: "id-ID" });
-        if (
-          res &&
-          res.status === "success" &&
-          typeof res.text === "string" &&
-          res.text.trim().length > 0
-        ) {
-          aiExplanation = res.text;
-          aiStatus = "success";
-          aiModel = res.model ?? null;
-        } else {
-          // Saat AI fallback, pertahankan cand.fallbackExplanation yang memuat periode & n (AC-5.1 & AC-5.5)
+      if (typeof explainer === "function") {
+        try {
+          const res = await explainer({ payload, locale: "id-ID" });
+          if (
+            res &&
+            res.status === "success" &&
+            typeof res.text === "string" &&
+            res.text.trim().length > 0
+          ) {
+            aiExplanation = res.text;
+            aiStatus = "success";
+            aiModel = res.model ?? null;
+          } else {
+            // Saat AI fallback, pertahankan cand.fallbackExplanation yang memuat periode & n (AC-5.1 & AC-5.5)
+            aiStatus = "fallback";
+            aiModel = res?.model ?? null;
+          }
+        } catch {
+          // Kontrak §4.3: kegagalan AI tidak pernah menggagalkan analisis (AC-5.5)
           aiStatus = "fallback";
-          aiModel = res?.model ?? null;
         }
-      } catch {
-        // Kontrak §4.3: kegagalan AI tidak pernah menggagalkan analisis (AC-5.5)
-        aiStatus = "fallback";
       }
-    }
 
-    const upserted = await prisma.wellbeingInsight.upsert({
-      where: {
-        userId_insightType_periodEnd: {
+      const upserted = await prisma.wellbeingInsight.upsert({
+        where: {
+          userId_insightType_periodEnd: {
+            userId,
+            insightType: cand.insightType,
+            periodEnd: toUtcDate(cand.periodEnd),
+          },
+        },
+        update: {
+          periodStart: toUtcDate(cand.periodStart),
+          sampleSize: cand.sampleSize,
+          enginePayload: enrichedPayload,
+          aiExplanation,
+          aiModel,
+          aiStatus,
+          severity: cand.severity,
+        },
+        create: {
           userId,
           insightType: cand.insightType,
+          periodStart: toUtcDate(cand.periodStart),
           periodEnd: toUtcDate(cand.periodEnd),
+          sampleSize: cand.sampleSize,
+          enginePayload: enrichedPayload,
+          aiExplanation,
+          aiModel,
+          aiStatus,
+          severity: cand.severity,
         },
-      },
-      update: {
-        periodStart: toUtcDate(cand.periodStart),
-        sampleSize: cand.sampleSize,
-        enginePayload: enrichedPayload,
-        aiExplanation,
-        aiModel,
-        aiStatus,
-        severity: cand.severity,
-      },
-      create: {
-        userId,
-        insightType: cand.insightType,
-        periodStart: toUtcDate(cand.periodStart),
-        periodEnd: toUtcDate(cand.periodEnd),
-        sampleSize: cand.sampleSize,
-        enginePayload: enrichedPayload,
-        aiExplanation,
-        aiModel,
-        aiStatus,
-        severity: cand.severity,
-      },
-    });
+      });
 
-    savedInsights.push(serializeInsightRow(upserted));
-  }
+      return serializeInsightRow(upserted);
+    })
+  );
 
   // Simpan warning baru (tautkan ke insight utama jika tersedia)
   const primaryInsightId = savedInsights[0]?.id ?? null;

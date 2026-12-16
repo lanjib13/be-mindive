@@ -19,6 +19,7 @@
     "db:migrate": "node scripts/apply-schema.js",
     "seed:user": "node scripts/seed-user.js",
     "seed:demo": "node scripts/seed-demo.js",
+    "seed:support": "node scripts/seed-support.js",
     "verify:e2e": "node scripts/verify-role-b-e2e.js"
   },
   "dependencies": {

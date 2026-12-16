@@ -56,51 +56,55 @@ apiRouter.get("/health", async (_req, res) => {
 // Dev Quick Login (non-production, untuk pengujian cepat di Swagger UI)
 // ----------------------------------------------------------------------------
 if (process.env.NODE_ENV !== "production") {
-  apiRouter.post("/dev/login", async (req, res) => {
-    const { email, password } = req.body ?? {};
-    if (!email || !password) {
-      return res.status(400).json({
-        error: {
-          code: "VALIDATION_ERROR",
-          message: "email dan password wajib diisi.",
-          details: {},
-        },
-      });
-    }
-
-    const supabaseUrl = process.env.SUPABASE_URL || "";
-    const anonKey = process.env.SUPABASE_ANON_KEY || "";
-    const tokenRes = await fetch(
-      `${supabaseUrl.replace(/\/$/, "")}/auth/v1/token?grant_type=password`,
-      {
-        method: "POST",
-        headers: {
-          apikey: anonKey,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email, password }),
+  apiRouter.post("/dev/login", async (req, res, next) => {
+    try {
+      const { email, password } = req.body ?? {};
+      if (!email || !password) {
+        return res.status(400).json({
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "email dan password wajib diisi.",
+            details: {},
+          },
+        });
       }
-    );
 
-    const data = await tokenRes.json();
-    if (!tokenRes.ok) {
-      return res.status(401).json({
-        error: {
-          code: "INVALID_CREDENTIALS",
-          message: data?.error_description || data?.msg || "Login gagal.",
-          details: {},
-        },
+      const supabaseUrl = process.env.SUPABASE_URL || "";
+      const anonKey = process.env.SUPABASE_ANON_KEY || "";
+      const tokenRes = await fetch(
+        `${supabaseUrl.replace(/\/$/, "")}/auth/v1/token?grant_type=password`,
+        {
+          method: "POST",
+          headers: {
+            apikey: anonKey,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ email, password }),
+        }
+      );
+
+      const data = await tokenRes.json();
+      if (!tokenRes.ok) {
+        return res.status(401).json({
+          error: {
+            code: "INVALID_CREDENTIALS",
+            message: data?.error_description || data?.msg || "Login gagal.",
+            details: {},
+          },
+        });
+      }
+
+      return res.json({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token,
+        token_type: "Bearer",
+        expires_in: data.expires_in,
+        user_id: data.user?.id,
+        email: data.user?.email,
       });
+    } catch (err) {
+      return next(err);
     }
-
-    return res.json({
-      access_token: data.access_token,
-      refresh_token: data.refresh_token,
-      token_type: "Bearer",
-      expires_in: data.expires_in,
-      user_id: data.user?.id,
-      email: data.user?.email,
-    });
   });
 }
 

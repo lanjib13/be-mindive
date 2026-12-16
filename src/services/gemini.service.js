@@ -2,6 +2,10 @@ import "dotenv/config";
 import { logger } from "../lib/logger.js";
 import { safeFallback, validateAiText } from "./aiGuard.service.js";
 
+const MODEL_COOLDOWN_MS = 60 * 1000;
+const modelCooldownUntil = new Map();
+let lastProviderStatus = "unknown"; // 'ok' | 'degraded' | 'unknown'
+
 const SYSTEM_PROMPT = [
   "Kamu adalah Mindive AI Companion, asisten khusus aplikasi Mindive — Personal Wellbeing Intelligence.",
   "Ruang lingkup topikmu HANYA terbatas pada fitur yang ada di Mindive dan kesejahteraan pribadi pengguna:",
@@ -19,6 +23,34 @@ const SYSTEM_PROMPT = [
   "Gunakan angka dan referensi dari konteks bila tersedia tanpa mengarang data baru.",
 ].join(" ");
 
+function isTestEnv() {
+  return process.env.NODE_ENV === "test" || Boolean(process.env.VITEST);
+}
+
+function isModelCoolingDown(model) {
+  if (isTestEnv()) return false;
+  const until = modelCooldownUntil.get(model);
+  if (!until) return false;
+  if (Date.now() >= until) {
+    modelCooldownUntil.delete(model);
+    return false;
+  }
+  return true;
+}
+
+function markModelCooldown(model) {
+  if (isTestEnv()) return;
+  modelCooldownUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
+}
+
+export function getAiProviderStatus() {
+  if (lastProviderStatus !== "unknown") return lastProviderStatus;
+  if (!(process.env.GEMINI_API_KEY || "").trim() && !(process.env.GROQ_API_KEY || "").trim()) {
+    return "unknown";
+  }
+  return "unknown";
+}
+
 export function buildMessages(payload, question) {
   const contextBlock = payload
     ? `Konteks terstruktur Mindive:\n${JSON.stringify(payload)}`
@@ -29,10 +61,10 @@ export function buildMessages(payload, question) {
 }
 
 function getGeminiModelList() {
-  const primary = (process.env.GEMINI_MODEL || "gemini-3-flash-preview").trim();
+  const primary = (process.env.GEMINI_MODEL || "gemini-3.1-flash-lite-preview").trim();
   const fallbacksRaw = process.env.GEMINI_FALLBACK_MODELS;
   const fallbackList = (
-    fallbacksRaw === undefined ? "gemini-3.1-flash-lite-preview" : fallbacksRaw
+    fallbacksRaw === undefined ? "gemini-3-flash-preview" : fallbacksRaw
   )
     .split(",")
     .map((m) => m.trim())
@@ -118,10 +150,13 @@ export async function explain(request) {
   const groqModel = (process.env.GROQ_MODEL || "openai/gpt-oss-20b").trim();
   const timeoutMs = Number(process.env.AI_TIMEOUT_MS || 8000);
 
-  // 1. Coba daftar model Gemini secara berurutan (1x per model untuk failover cepat)
+  // 1. Coba daftar model Gemini secara berurutan (1x per model + circuit breaker 60s)
   if (geminiApiKey) {
-    for (let i = 0; i < geminiModels.length; i++) {
-      const model = geminiModels[i];
+    const activeGeminiModels = geminiModels.filter((m) => !isModelCoolingDown(m));
+    const modelsToTry = activeGeminiModels.length > 0 ? activeGeminiModels : geminiModels;
+
+    for (let i = 0; i < modelsToTry.length; i++) {
+      const model = modelsToTry[i];
       try {
         const text = await requestGeminiOnce({
           payload: request?.payload ?? null,
@@ -132,6 +167,8 @@ export async function explain(request) {
         });
         const validated = validateAiText(text);
         if (validated.valid) {
+          modelCooldownUntil.delete(model);
+          lastProviderStatus = "ok";
           return { text, status: "success", model };
         }
         logger.warn("Gemini output rejected by aiGuard", {
@@ -140,6 +177,7 @@ export async function explain(request) {
           reason: validated.reason,
         });
       } catch (err) {
+        markModelCooldown(model);
         logger.warn("Gemini request failed", {
           attempt: i + 1,
           model,
@@ -162,6 +200,7 @@ export async function explain(request) {
         });
         const validated = validateAiText(text);
         if (validated.valid) {
+          lastProviderStatus = geminiApiKey ? "degraded" : "ok";
           return { text, status: "success", model: `groq:${groqModel}` };
         }
         logger.warn("Groq output rejected by aiGuard", {
@@ -180,5 +219,6 @@ export async function explain(request) {
   }
 
   // 3. Fallback template aman (tidak pernah melempar error)
+  lastProviderStatus = "degraded";
   return { text: safeFallback(), status: "fallback", model: null };
 }
