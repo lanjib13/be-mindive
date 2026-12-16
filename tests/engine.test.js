@@ -27,9 +27,15 @@ describe("Wellbeing Engine — Baseline, Warning, Insight & Privacy Payload", ()
       expect(res.baselines).toEqual([]);
     });
 
-    it("mengembalikan provisional bila 7 <= n < 14 (AC-6.4)", () => {
-      const records = makeRecordsFromDemo().slice(0, 10);
-      const res = computeBaselines(records);
+    it("mengembalikan active pada n = 7 secara default dan provisional bila activeSample = 14 (AC-6.4)", () => {
+      const records7 = makeRecordsFromDemo().slice(0, 7);
+      const activeAt7 = computeBaselines(records7);
+      expect(activeAt7.coverageStatus).toBe("active");
+      expect(activeAt7.baselines.length).toBe(4);
+      expect(activeAt7.baselines.every((b) => b.status === "active")).toBe(true);
+
+      const records10 = makeRecordsFromDemo().slice(0, 10);
+      const res = computeBaselines(records10, { activeSample: 14 });
       expect(res.coverageStatus).toBe("provisional");
       expect(res.baselines.length).toBe(4);
       expect(res.baselines.every((b) => b.status === "provisional")).toBe(true);
@@ -63,7 +69,7 @@ describe("Wellbeing Engine — Baseline, Warning, Insight & Privacy Payload", ()
   describe("R-06..R-08 Early Warning", () => {
     it("tidak membuat warning bila baseline masih provisional (AC-7.2)", () => {
       const records = makeRecordsFromDemo().slice(-10);
-      const { baselines } = computeBaselines(records);
+      const { baselines } = computeBaselines(records, { activeSample: 14 });
       const res = evaluateWarnings(records, baselines);
       expect(res.warnings).toEqual([]);
     });

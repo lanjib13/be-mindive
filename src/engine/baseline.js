@@ -35,25 +35,30 @@ const METRIC_CONFIG = {
 export function getEngineConfig() {
   return {
     minSample: Number(process.env.ENGINE_MIN_SAMPLE || 7),
-    activeSample: 14,
+    activeSample: Number(process.env.ENGINE_ACTIVE_SAMPLE || 7),
     windowDays: Number(process.env.ENGINE_WINDOW_DAYS || 28),
     warningCooldownDays: Number(process.env.WARNING_COOLDOWN_DAYS || 7),
   };
 }
 
 /**
- * Hitung status kecukupan data sesuai PRD §9.2:
- * - n < minSample (default 7) => 'insufficient_data'
- * - minSample <= n < 14       => 'provisional'
- * - n >= 14                   => 'active'
+ * Hitung status kecukupan data sesuai PRD §9.2 (dikonfigurasi via activeSample, default 7):
+ * - n < minSample (default 7)     => 'insufficient_data'
+ * - minSample <= n < activeSample => 'provisional'
+ * - n >= activeSample             => 'active'
  *
  * @param {number} sampleSize
  * @param {number} [minSample=7]
+ * @param {number} [activeSample]
  * @returns {'insufficient_data' | 'provisional' | 'active'}
  */
-export function resolveCoverageStatus(sampleSize, minSample = 7) {
+export function resolveCoverageStatus(
+  sampleSize,
+  minSample = 7,
+  activeSample = getEngineConfig().activeSample
+) {
   if (sampleSize < minSample) return "insufficient_data";
-  if (sampleSize < 14) return "provisional";
+  if (sampleSize < activeSample) return "provisional";
   return "active";
 }
 
@@ -62,7 +67,7 @@ export function resolveCoverageStatus(sampleSize, minSample = 7) {
  *
  * @param {'mood' | 'energy' | 'stress' | 'sleep_hours'} metric
  * @param {number[]} values
- * @param {{ windowDays?: number, minSample?: number }} [opts]
+ * @param {{ windowDays?: number, minSample?: number, activeSample?: number }} [opts]
  */
 export function computeMetricBaseline(metric, values, opts = {}) {
   const cfg = METRIC_CONFIG[metric];
@@ -70,11 +75,13 @@ export function computeMetricBaseline(metric, values, opts = {}) {
     throw new Error(`Unknown metric: ${metric}`);
   }
 
-  const windowDays = opts.windowDays ?? getEngineConfig().windowDays;
-  const minSample = opts.minSample ?? getEngineConfig().minSample;
+  const defaults = getEngineConfig();
+  const windowDays = opts.windowDays ?? defaults.windowDays;
+  const minSample = opts.minSample ?? defaults.minSample;
+  const activeSample = opts.activeSample ?? defaults.activeSample;
 
   const cleanValues = values.filter((v) => typeof v === "number" && !Number.isNaN(v));
-  const status = resolveCoverageStatus(cleanValues.length, minSample);
+  const status = resolveCoverageStatus(cleanValues.length, minSample, activeSample);
   if (status === "insufficient_data") {
     return null;
   }
@@ -123,15 +130,16 @@ export function computeMetricBaseline(metric, values, opts = {}) {
  *   stressScore: number,
  *   sleepHours?: number | null
  * }>} records
- * @param {{ windowDays?: number, minSample?: number }} [opts]
+ * @param {{ windowDays?: number, minSample?: number, activeSample?: number }} [opts]
  */
 export function computeBaselines(records, opts = {}) {
   const defaults = getEngineConfig();
   const windowDays = opts.windowDays ?? defaults.windowDays;
   const minSample = opts.minSample ?? defaults.minSample;
+  const activeSample = opts.activeSample ?? defaults.activeSample;
 
   const sampleSize = records.length;
-  const coverageStatus = resolveCoverageStatus(sampleSize, minSample);
+  const coverageStatus = resolveCoverageStatus(sampleSize, minSample, activeSample);
 
   if (coverageStatus === "insufficient_data") {
     return {
@@ -151,6 +159,7 @@ export function computeBaselines(records, opts = {}) {
     const computed = computeMetricBaseline(metric, values, {
       windowDays,
       minSample,
+      activeSample,
     });
     if (computed) {
       baselines.push(computed);

@@ -168,6 +168,7 @@ export async function runAnalysis(opts) {
   const baselineEval = computeBaselines(records, {
     windowDays: cfg.windowDays,
     minSample: cfg.minSample,
+    activeSample: cfg.activeSample,
   });
 
   if (baselineEval.coverageStatus === "insufficient_data") {

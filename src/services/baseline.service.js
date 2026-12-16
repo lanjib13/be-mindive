@@ -62,7 +62,11 @@ export const baselineService = {
       }
     }
 
-    const coverageStatus = resolveCoverageStatus(sampleSize, cfg.minSample);
+    const coverageStatus = resolveCoverageStatus(
+      sampleSize,
+      cfg.minSample,
+      cfg.activeSample
+    );
 
     return {
       coverage: {
@@ -121,6 +125,7 @@ export const baselineService = {
     const evalRes = computeBaselines(records, {
       windowDays: cfg.windowDays,
       minSample: cfg.minSample,
+      activeSample: cfg.activeSample,
     });
 
     const createdRows = [];

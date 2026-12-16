@@ -138,7 +138,11 @@ export const dashboardService = {
 
     return {
       streak: computeStreak(allDatesDesc, todayIso),
-      baseline_status: resolveCoverageStatus(window28Count, cfg.minSample),
+      baseline_status: resolveCoverageStatus(
+        window28Count,
+        cfg.minSample,
+        cfg.activeSample
+      ),
       consistency: {
         recorded_days: window28Count,
         required_for_active: cfg.activeSample,

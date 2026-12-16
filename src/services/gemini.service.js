@@ -15,6 +15,7 @@ const SYSTEM_PROMPT = [
   "4) Early Warning (watch/alert),",
   "5) Adaptive Recovery Plan (hanya 10 jenis rekomendasi Mindive: breathing_478, micro_break, sleep_hygiene, journaling_5min, light_walk, screen_curfew, task_triage, social_connect, hydration_meal, wind_down_routine),",
   "6) Weekly Reflection dan Support Center.",
+  "ATURAN FORMAT: Tulis dalam teks biasa yang rapi dan mudah dibaca. DILARANG menggunakan format markdown seperti tanda bintang (* atau **), tanda pagar (#), atau backtick (`). Jika membuat daftar, gunakan angka (1., 2., 3.) atau tanda hubung (-).",
   "ATURAN BATASAN TOPIK: TOLAK dengan sopan segala pertanyaan di luar fitur Mindive atau kesejahteraan pribadi (seperti pemrograman/coding, matematika, resep masakan, politik, kripto/keuangan, tugas kuliah umum, atau hiburan) tanpa menjawab isi pertanyaan off-topic tersebut, lalu arahkan kembali ke fitur Mindive.",
   "ATURAN BAHASA & KEAMANAN: Jawab dalam Bahasa Indonesia yang empatik, ringkas, dan bersifat observasional.",
   "DILARANG keras memberikan diagnosis medis atau menyebut kata terlarang seperti depresi, bipolar, skizofrenia, gangguan kecemasan, diagnosis, diagnosa.",
@@ -143,6 +144,20 @@ async function requestGroqOnce({ payload, question, apiKey, model, timeoutMs }) 
   }
 }
 
+export function stripMarkdownFormatting(text) {
+  if (typeof text !== "string") return "";
+  return text
+    .replace(/\r\n/g, "\n")
+    .replace(/^\s*\*\s+/gm, "- ")
+    .replace(/^\s*#{1,6}\s+/gm, "")
+    .replace(/\*\*([\s\S]+?)\*\*/g, "$1")
+    .replace(/__([\s\S]+?)__/g, "$1")
+    .replace(/\*([^*\n]+)\*/g, "$1")
+    .replace(/[*`]/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 export async function explain(request) {
   const geminiApiKey = (process.env.GEMINI_API_KEY || "").trim();
   const geminiModels = getGeminiModelList();
@@ -158,13 +173,14 @@ export async function explain(request) {
     for (let i = 0; i < modelsToTry.length; i++) {
       const model = modelsToTry[i];
       try {
-        const text = await requestGeminiOnce({
+        const rawText = await requestGeminiOnce({
           payload: request?.payload ?? null,
           question: request?.question,
           apiKey: geminiApiKey,
           model,
           timeoutMs,
         });
+        const text = stripMarkdownFormatting(rawText);
         const validated = validateAiText(text);
         if (validated.valid) {
           modelCooldownUntil.delete(model);
@@ -191,13 +207,14 @@ export async function explain(request) {
   if (groqApiKey) {
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        const text = await requestGroqOnce({
+        const rawText = await requestGroqOnce({
           payload: request?.payload ?? null,
           question: request?.question,
           apiKey: groqApiKey,
           model: groqModel,
           timeoutMs,
         });
+        const text = stripMarkdownFormatting(rawText);
         const validated = validateAiText(text);
         if (validated.valid) {
           lastProviderStatus = geminiApiKey ? "degraded" : "ok";
